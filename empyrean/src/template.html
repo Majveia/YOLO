@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Empyrean</title>
+<meta name="claude:search" content="Empyrean: a four-minute real-time audiovisual film. A Gothic cathedral of stained-glass light, a club pulse heard through stone, an endless tower, nine rings of fire and the white rose of Dante's Paradiso. WebGL2 shaders and a fully synthesized choir, organ, bells and 808s, computed live in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<style>
+/*FONTS*/
+/*STYLE*/
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Empyrean, a real-time film"></canvas>
+
+<div id="ov" aria-live="off">
+  <div class="chapter" id="ch1"><span class="num">I</span><span class="name">Lux in tenebris</span><span class="gloss">light in darkness</span></div>
+  <div class="chapter" id="ch2"><span class="num">II</span><span class="name">Navis</span><span class="gloss">the nave</span></div>
+  <div class="chapter" id="ch3"><span class="num">III</span><span class="name">Pulsus</span><span class="gloss">the pulse beneath the stone</span></div>
+  <div class="chapter" id="ch4"><span class="num">IV</span><span class="name">Ascensio</span><span class="gloss">the endless stair</span></div>
+  <div class="chapter" id="ch5"><span class="num">V</span><span class="name">Primum mobile</span><span class="gloss">the first moved</span></div>
+  <div class="chapter" id="ch6"><span class="num">VI</span><span class="name">Rosa candida</span><span class="gloss">the white rose</span></div>
+  <div class="chapter" id="ch7"><span class="num">VII</span><span class="name">Empyreum</span><span class="gloss">the heaven of pure light</span></div>
+  <div id="title"><h2>Empyrean</h2><div class="sub">missa pro luce</div></div>
+  <div class="lyric" id="lux1"><div class="la">Lux æterna luceat eis, Domine</div><div class="en">may light eternal shine upon them, O Lord</div></div>
+  <div class="lyric" id="lux2"><div class="la">cum sanctis tuis in æternum</div><div class="en">with your saints, for ever</div></div>
+  <div id="word" data-i="0"></div>
+  <div id="amen">Amen</div>
+  <div id="quote">
+    <div class="it">l'amor che move il sole e l'altre stelle</div>
+    <div class="en">the love that moves the sun and the other stars</div>
+    <div class="cite">Dante Alighieri · Paradiso · XXXIII · 145</div>
+  </div>
+  <div id="end">
+    <h3>Empyrean</h3>
+    <div class="by">— Claude</div>
+    <div class="yr">MMXXVI</div>
+    <div class="credits">every frame drawn by shaders, every voice synthesized in your browser<br>no samples · no recordings · no video</div>
+    <button id="again" type="button">again</button>
+  </div>
+</div>
+
+<div id="gate">
+  <div class="gate-inner">
+    <div class="kicker">a real-time film in seven movements</div>
+    <h1>Empyrean</h1>
+    <div class="gsub">missa pro luce</div>
+    <button id="enter" type="button" disabled aria-label="Enter">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="ring-bg" cx="50" cy="50" r="46"></circle>
+        <circle id="ring-fg" class="ring-fg" cx="50" cy="50" r="46"></circle>
+      </svg>
+      <span class="dot"></span>
+    </button>
+    <div id="enter-label" class="elabel">composing</div>
+    <div class="note">sound on · headphones · 4 minutes 23<br>the music is being composed and performed on your device, right now</div>
+    <div id="err"></div>
+  </div>
+</div>
+
+<div id="ui">
+  <button id="b-play" class="ib" type="button" aria-label="Play or pause"><i></i></button>
+  <div id="scrub" role="slider" aria-label="Seek"><div id="scrub-fill"></div></div>
+  <span id="time">0:00</span>
+  <button id="b-mute" class="ib" type="button" aria-label="Mute"><i></i></button>
+  <button id="b-fs" class="ib" type="button" aria-label="Fullscreen"><i></i></button>
+</div>
+
+<script id="dsp">
+/*DSP*/
+</script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

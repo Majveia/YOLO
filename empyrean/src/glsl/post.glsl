@@ -1,0 +1,139 @@
+//@@ vs_full
+precision highp float;
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+//@@ fs_down
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+uniform int uFirst;
+in vec2 vUv;
+out vec4 o;
+vec3 s(vec2 uv) { return texture(uSrc, uv).rgb; }
+float w(vec3 c) { return 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))); }
+void main() {
+  vec2 t = uTexel, uv = vUv;
+  vec3 a = s(uv + t * vec2(-2.0, 2.0)), b = s(uv + t * vec2(0.0, 2.0)), c = s(uv + t * vec2(2.0, 2.0));
+  vec3 d = s(uv + t * vec2(-2.0, 0.0)), e = s(uv), f = s(uv + t * vec2(2.0, 0.0));
+  vec3 g = s(uv + t * vec2(-2.0, -2.0)), h = s(uv + t * vec2(0.0, -2.0)), i = s(uv + t * vec2(2.0, -2.0));
+  vec3 j = s(uv + t * vec2(-1.0, 1.0)), k = s(uv + t * vec2(1.0, 1.0)), l = s(uv + t * vec2(-1.0, -1.0)), m = s(uv + t * vec2(1.0, -1.0));
+  vec3 r;
+  if (uFirst == 1) {
+    vec3 g0 = (j + k + l + m) * 0.25, g1 = (a + b + d + e) * 0.25, g2 = (b + c + e + f) * 0.25, g3 = (d + e + g + h) * 0.25, g4 = (e + f + h + i) * 0.25;
+    float w0 = w(g0) * 0.5, w1 = w(g1) * 0.125, w2 = w(g2) * 0.125, w3 = w(g3) * 0.125, w4 = w(g4) * 0.125;
+    r = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4);
+  } else {
+    r = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+  }
+  o = vec4(max(r, 0.0), 1.0);
+}
+//@@ fs_up
+precision highp float;
+uniform sampler2D uSrc;   // coarser level (accumulated)
+uniform sampler2D uCur;   // this level's downsample
+uniform vec2 uTexel;      // texel of uSrc
+uniform float uMix;
+in vec2 vUv;
+out vec4 o;
+vec3 s(vec2 uv) { return texture(uSrc, uv).rgb; }
+void main() {
+  vec2 t = uTexel, uv = vUv;
+  vec3 up = (s(uv + vec2(-t.x, t.y)) + 2.0 * s(uv + vec2(0.0, t.y)) + s(uv + t)
+          + 2.0 * s(uv + vec2(-t.x, 0.0)) + 4.0 * s(uv) + 2.0 * s(uv + vec2(t.x, 0.0))
+          + s(uv - t) + 2.0 * s(uv + vec2(0.0, -t.y)) + s(uv + vec2(t.x, -t.y))) / 16.0;
+  o = vec4(mix(texture(uCur, uv).rgb, up, uMix), 1.0);
+}
+//@@ fs_streak
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+uniform float uStep;
+uniform float uThresh;
+in vec2 vUv;
+out vec4 o;
+void main() {
+  vec3 acc = vec3(0.0); float ws = 0.0;
+  for (int i = -6; i <= 6; i++) {
+    float x = float(i);
+    float wgt = exp(-abs(x) * 0.42);
+    vec3 c = texture(uSrc, vUv + vec2(x * uStep * uTexel.x, 0.0)).rgb;
+    if (uThresh > 0.0) c = max(c - uThresh, 0.0);
+    acc += c * wgt; ws += wgt;
+  }
+  o = vec4(acc / ws, 1.0);
+}
+//@@ fs_comp
+precision highp float;
+uniform sampler2D uHdr, uBloom, uStreak;
+uniform vec2 uRes;
+uniform float uTime, uExposure, uBloomAmt, uMist, uStreakAmt, uCA, uGrain, uVignette, uLetter, uFade, uFlash;
+uniform vec3 uLift, uGain, uTint;
+uniform float uSat, uContrast;
+uniform vec2 uSmear;      // directional motion smear (uv units)
+uniform vec2 uHdrTexel;
+uniform float uSharp;
+in vec2 vUv;
+out vec4 o;
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec3 aces(vec3 x) {
+  // Narkowicz fit, with a gentle shoulder
+  const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 hdrAt(vec2 uv, vec2 off) {
+  vec3 c;
+  c.r = texture(uHdr, uv - off).r;
+  c.g = texture(uHdr, uv).g;
+  c.b = texture(uHdr, uv + off).b;
+  return c;
+}
+void main() {
+  vec2 uv = vUv;
+  vec2 d = uv - 0.5;
+  float ar = uRes.x / uRes.y;
+  vec2 off = d * uCA * dot(d, d) * 0.012;
+  vec3 c;
+  if (dot(uSmear, uSmear) > 1e-8) {
+    c = vec3(0.0);
+    for (int i = 0; i < 10; i++) { float f = float(i) / 9.0 - 0.5; c += hdrAt(uv + uSmear * f, off); }
+    c *= 0.1;
+  } else c = hdrAt(uv, off);
+  if (uSharp > 0.0) {
+    vec3 nb = texture(uHdr, uv + vec2(uHdrTexel.x, 0.0)).rgb + texture(uHdr, uv - vec2(uHdrTexel.x, 0.0)).rgb
+            + texture(uHdr, uv + vec2(0.0, uHdrTexel.y)).rgb + texture(uHdr, uv - vec2(0.0, uHdrTexel.y)).rgb;
+    vec3 lo = min(c, nb * 0.25);
+    c = max(c + (c - nb * 0.25) * uSharp, lo * 0.5);
+  }
+  vec3 bl = texture(uBloom, uv).rgb;
+  c = mix(c, bl, uBloomAmt);
+  c += bl * uMist;
+  c += texture(uStreak, uv).rgb * uStreakAmt * vec3(0.55, 0.75, 1.25);
+  c *= uExposure * uTint;
+  c = c * (1.0 + uFlash * 2.5) + uFlash * uFlash * 0.35 * vec3(1.0, 0.92, 0.8);
+  c = aces(c);
+  // grade
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, uSat);
+  c = (c - 0.5) * uContrast + 0.5;
+  c = c * uGain + uLift * (1.0 - c);
+  c = clamp(c, 0.0, 1.0);
+  // vignette (elliptical)
+  float v = smoothstep(1.25, 0.25, length(d * vec2(ar, 1.0) / sqrt(ar * ar * 0.25 + 0.25) * 0.72));
+  c *= mix(1.0, v, uVignette);
+  // film grain, luminance-weighted (stronger in mids)
+  float g = hash12(uv * uRes + fract(uTime * 23.17) * 311.0) - 0.5;
+  c += g * uGrain * smoothstep(0.0, 0.08, l) * (0.4 + 1.2 * sqrt(max(l * (1.0 - l), 0.0)));
+  c *= 1.0 - uFade;
+  // letterbox
+  float bar = uLetter;
+  float yb = min(uv.y, 1.0 - uv.y);
+  c *= smoothstep(bar - 0.0015, bar + 0.0015, yb);
+  c = srgb(clamp(c, 0.0, 1.0));
+  c += (hash12(uv * uRes * 1.37 + 17.0) - 0.5) / 255.0;
+  o = vec4(c, 1.0);
+}
