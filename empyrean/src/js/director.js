@@ -236,12 +236,15 @@ const Director = (() => {
       // dawn → day → night: as the pulse arrives the daylight fails and the beams breathe with the kick
       const night = ss(80, 92, t);
       const sun = ss(15, 38, t) * (1 + 0.25 * env([40], t, 1.8)) * (1 - 0.72 * night) * (1 + night * (0.9 * Math.max(muf, kick) - 0.1));
+      // before dawn every bell sends a breath of moonlight through the glass: the nave appears, then sinks back
+      const bv = (() => { const i = lastIdx(bells, t, 't'); return i < 0 ? 0 : bells[i].v; })();
+      const moon = t < 30 ? (tb < 0.09 ? tb / 0.09 : Math.exp(-(tb - 0.09) / 1.7)) * bv * (1 - ss(14, 24, t)) : 0;
       const rose = ss(18, 39, t) * 0.75 + env([40], t, 2.5) * 1.4 + ss(41, 48, t) * 0.3;
       const lab = ss(80, 98, t) * 0.7 + ss(98, 106, t) * 0.5;
-      F.p0 = [sun, rose, lab, Math.max(muf, kick)];
-      F.p1 = [ss(13, 24, t), 0.75 + 0.35 * ss(10, 40, t), bellReveal, 0];
+      F.p0 = [Math.max(sun, moon * 0.62), rose, lab, Math.max(muf, kick)];
+      F.p1 = [ss(13, 24, t), 0.75 + 0.35 * ss(10, 40, t) - 0.35 * ss(84, 94, t), bellReveal * 0.5, 0];
       F.p2 = [ss(14, 40, t), 0.85, 0, (muf * 0.35 + kick * 0.5) * ss(80, 96, t) * (reduced ? 0.3 : 1)];
-      F.p3 = [1 - ss(38.5, 40.3, t), 0, heart, tb * 34];
+      F.p3 = [1 - ss(38.5, 40.3, t), moon, heart, tb * 34];
       F.cam = cam(CAT, t, 0.004 * muf * ss(80, 100, t));
       F.particles = { mode: 0, count: 2320 + 12000, q0: [ss(13, 24, t), 1.0, sun, kick], q1: [0, 0, 0, 0] };
       P.letter = bar;

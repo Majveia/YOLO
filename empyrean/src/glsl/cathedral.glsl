@@ -2,7 +2,7 @@
 // uP0: x sun (0..1), y rose glow, z labyrinth neon, w kick light
 // uP1: x candles, y haze density, z bell flash (reveal), w window colour shift
 // uP2: x dawn tint (0 night blue → 1 gold), y floor gloss, z pulse arp, w beam strobe
-// uP3: x point-light (the first light), y exposure helper, z heart, w reveal radius
+// uP3: x point-light (the first light), y moonlight in the shafts, z heart, w reveal radius
 const float W = 6.0;        // nave half width (pier centres)
 const float BAY = 7.0;      // bay length
 const float AW = 12.5;      // aisle outer wall
@@ -26,6 +26,8 @@ float archOpen(vec2 p, float a, float h0) {
 float bayIndex(float z) { return floor(z / BAY + 0.5); }
 
 // ── stained glass: Gothic medallions, lead came and tracery ─────────────────
+// 1 inside the volumetric pass: shafts carry the glass colours, not its lead lines (the haze blurs them)
+float gSoft = 0.0;
 vec3 glassPalette(float h) {
   // Chartres: cobalt ground, ruby, gold; a little emerald, violet and white glass
   if (h < 0.70) return mix(vec3(0.04, 0.12, 0.85), vec3(0.10, 0.28, 1.0), fract(h * 9.7));
@@ -47,16 +49,18 @@ vec3 glassPattern(vec2 uv, float seed) {
   float inMed = smoothstep(0.30, 0.28, med);
   c = mix(c, glassPalette(fract(h * 7.31 + 0.5)), inMed * 0.8);
   float ring = abs(med - 0.33);
-  c = mix(c, vec3(0.95, 0.08, 0.05), smoothstep(0.055, 0.045, ring));
-  c = mix(c, vec3(1.0, 0.72, 0.22), smoothstep(0.018, 0.008, ring));
+  float rw = 1.0 + 3.0 * gSoft;
+  c = mix(c, vec3(0.95, 0.08, 0.05), smoothstep(0.055 * rw, 0.045 - 0.04 * gSoft, ring));
+  c = mix(c, vec3(1.0, 0.72, 0.22), smoothstep(0.018 * rw, 0.008 - 0.008 * gSoft, ring) * (1.0 - 0.5 * gSoft));
   // lead came: cell borders, medallion outline, border strip
   float lead = min(0.5 - max(abs(f.x), abs(f.y)), abs(ring - 0.055) * 4.0);
   lead = min(lead, abs(abs(uv.x) - 0.86) * 6.0);
-  float m = smoothstep(0.03, 0.09, lead);
+  float m = mix(smoothstep(0.03, 0.09, lead), 0.8, gSoft);
   // old glass: uneven thickness, streaks and seeds
   c = mix(vec3(dot(c, vec3(0.3, 0.5, 0.2))), c, 0.82);
   float v = 0.22 + 0.78 * pow(hash12(id * 1.7 + seed), 1.5);
-  v *= 0.8 + 0.4 * noise(vec3(uv * vec2(30.0, 60.0), seed));
+  if (gSoft < 0.5) v *= 0.8 + 0.4 * noise(vec3(uv * vec2(30.0, 60.0), seed));
+  else v = mix(v, 0.55, 0.45);
   return c * v * m;
 }
 // clerestory window on the +x wall: returns transmission at a point on the plane x = W
@@ -70,7 +74,7 @@ vec3 clerestory(vec2 zy, float shift) {
   float lan = min(archOpen(q - vec2(-1.05, 0.0), 0.9, 5.6), archOpen(q - vec2(1.05, 0.0), 0.9, 5.6));
   float ocu = length(q - vec2(0.0, 8.6)) - 0.95;
   float open = min(lan, ocu);
-  float tr = smoothstep(0.0, -0.06, open);
+  float tr = smoothstep(0.12 * gSoft, -0.06 - 0.3 * gSoft, open);
   vec2 uv = vec2(zl / 2.15, (zy.y - 15.5) / 9.6);
   return glassPattern(uv, k + shift) * tr;
 }
@@ -83,7 +87,7 @@ vec3 aisleWin(vec2 zy, float shift) {
   if (o > 0.0 || zy.x < ZEND + 2.0 || zy.x > ZBEG) return vec3(0.0);
   float lan = min(archOpen(q - vec2(-0.82, 0.0), 0.68, 5.7), archOpen(q - vec2(0.82, 0.0), 0.68, 5.7));
   float ocu = length(q - vec2(0.0, 8.2)) - 0.62;
-  float tr = smoothstep(0.0, -0.05, min(lan, ocu));
+  float tr = smoothstep(0.1 * gSoft, -0.05 - 0.25 * gSoft, min(lan, ocu));
   return glassPattern(vec2(zl / 1.7, q.y / 9.0) * vec2(1.0, 1.4), k * 3.7 + 11.0 + shift) * tr;
 }
 // the rose window: twelve-fold tracery, concentric rings of medallions
@@ -383,6 +387,7 @@ void main() {
   float trans = 1.0;
   float phS = hg(dot(rd, L), 0.38) * 4.0 * PI;
   float phR = hg(dot(rd, LR), 0.7) * 4.0 * PI;
+  gSoft = 1.0;
   for (int i = 0; i < NV; i++) {
     float ti = (float(i) + jit) * dt;
     vec3 q = ro + rd * ti;
@@ -391,11 +396,12 @@ void main() {
     dens *= exp(-max(q.y, 0.0) * 0.035);
     vec3 sl = sunAt(q, shift);
     sl = mix(vec3(luma(sl)) * vec3(1.0, 0.9, 0.74), sl, 0.32);
-    vec3 li = sl * sunCol * phS * (1.0 + strobe * 2.0);
+    vec3 li = sl * sunCol * phS * (1.0 + strobe * 2.0 + uP3.y * 3.0);
     li += roseAt(q) * roseCol * phR * 0.9;
     scat += li * dens * trans * dt;
     trans *= exp(-dens * dt * 0.12);
   }
+  gSoft = 0.0;
   col = col * trans + scat * 0.062;
 
   // the first light: a point that breathes before anything exists
@@ -404,9 +410,9 @@ void main() {
     vec3 w = pc - ro;
     float tc = max(dot(w, rd), 0.0);
     float dd = length(w - rd * tc);
-    float core = uP3.x * (0.0009 / (dd * dd * 0.02 + 0.00002)) * (1.0 + 0.4 * uP3.z);
-    col += vec3(1.0, 0.92, 0.82) * core * 0.002;
-    col += vec3(1.0, 0.8, 0.6) * uP3.x * exp(-dd * 0.9) * 0.4 * (1.0 + uP3.z);
+    float I = uP3.x * (1.0 + 0.7 * uP3.z);
+    col += vec3(1.0, 0.95, 0.88) * I * (0.22 / (dd * dd + 0.012));
+    col += vec3(1.0, 0.78, 0.55) * I * exp(-dd * 1.4) * 0.35;
   }
   // bell reveal: a sphere of light expanding from the point illuminates the stone
   if (reveal > 0.0 && hit) {
