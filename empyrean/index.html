@@ -45,7 +45,10 @@ body.clean #ov > *:not(#end):not(#word):not(#title) { display: none; }
   color: #fff8ec; text-shadow: 0 0 28px rgba(255, 214, 150, 0.55), 0 0 90px rgba(255, 190, 120, 0.35);
   filter: blur(calc(var(--k) * 6px));
 }
-#title .sub { margin-top: 0.4em; font-family: var(--ital); font-style: italic; font-size: clamp(14px, 1.7vw, 30px); letter-spacing: 0.18em; color: var(--gold); }
+#title .sub { position: relative; isolation: isolate; margin-top: 0.4em; font-family: var(--ital); font-style: italic; font-size: clamp(15px, 1.85vw, 32px); letter-spacing: 0.18em; color: #f3d6a0;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.9), 0 0 32px rgba(0, 0, 0, 0.75); }
+#title .sub::before { content: ''; position: absolute; left: 50%; top: 50%; width: 170%; height: 300%; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.3) 55%, transparent); z-index: -1; pointer-events: none; }
 .lyric { left: 0; right: 0; bottom: calc(var(--bar) + clamp(40px, 11vh, 140px)); text-align: center; padding: 0 6vw; isolation: isolate; }
 /* a soft pool of shadow under the words, so they hold even inside a sunbeam */
 .lyric::before { content: ''; position: absolute; left: 50%; top: 50%; width: min(86vw, 1100px); height: 300%; transform: translate(-50%, -50%);
