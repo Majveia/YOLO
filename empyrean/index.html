@@ -2731,6 +2731,8 @@ const Director = (() => {
   };
   window.__renderAudio = async () => { const t0 = performance.now(); const r = await AudioEngine.renderAll(S, () => {}, dspSource); return { ms: performance.now() - t0, peak: r.L.reduce((m, x) => Math.max(m, Math.abs(x)), 0) }; };
   if (qs.has('still')) { gate.style.display = 'none'; return; }
+  // without WebGL2 the film cannot be shown: say so plainly and spare the device the composing
+  if (!glOK) { enterBtn.style.display = 'none'; label.style.display = 'none'; const nt = gate.querySelector('.note'); if (nt) nt.style.display = 'none'; return; }
   compose().catch(e => { console.error(e); label.textContent = 'the sound could not be made: ' + e.message; });
 })();
 
