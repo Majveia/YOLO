@@ -3,6 +3,8 @@
 A four-and-a-half-minute real-time film in seven movements, in one HTML file.
 Open `index.html` in a desktop browser with WebGL2, turn the sound on and press the light.
 
+![Twelve stills from EMPYREAN, from the moonlit nave to the closing words of the Paradiso](stills.jpg)
+
 Nothing in it is recorded. Every frame is ray-marched by fragment shaders. Every sound is synthesized in your browser as the page loads:
 - a formant choir
 - an additive pipe organ
