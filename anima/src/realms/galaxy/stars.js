@@ -142,10 +142,10 @@ void main() {
   vec4 mv = viewMatrix * vec4(wp, 1.0);
   float d2 = dot(mv.xyz, mv.xyz), d = sqrt(d2);
   float E = I * uGain * uBright * uPPR * uPPR / (d2 + uSoft) * mix(uFarW, 1.0, smoothstep(uFar1, uFar0, d));
-  float sig = uSig0 * (1.0 + 0.42 * log2(1.0 + E / uE0));
+  float sig = uSig0 * (1.0 + 0.16 * log2(1.0 + E / uE0));
   float peak = min(E / (6.2832 * sig * sig), 2.0e4);
   if (peak < uCut || mv.z > -0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vCol = vec3(0.0); vSig = 1.0; return; }
-  float hs = min(ceil(3.0 * sig) + 0.5, 40.0);
+  float hs = min(ceil(3.2 * sig) + 0.5, 24.0);
   gl_PointSize = 2.0 * hs;
   gl_Position = projectionMatrix * mv;
   vCol = blackbody(T) * dustTrans(cameraPosition, wp) * peak * smoothstep(uCut, 4.0 * uCut, peak);
@@ -201,8 +201,8 @@ void main() {
   if (iA.w < 0.5) {
     float age;
     c = clusterPos(iA.x, iA.y, iA.z, iB.w, vec3(0.0), age);
-    env = smoothstep(0.0, 0.02, age) * (1.0 - smoothstep(0.08, 0.28, age));
-    R *= 0.55 + 0.75 * sqrt(clamp(age / 0.28, 0.0, 1.0));
+    env = smoothstep(0.0, 0.02, age) * (1.0 - smoothstep(0.1, 0.34, age));
+    R *= 0.55 + 0.75 * sqrt(clamp(age / 0.34, 0.0, 1.0));
   } else {
     float ang = iA.y + OMP * uTime;
     c = vec3(iA.x * cos(ang), iA.z, -iA.x * sin(ang));
@@ -382,10 +382,10 @@ export function buildStars({ U, hi, sats, complex }) {
       }
       if (!assoc && nm >= 9 && R() < 0.9) {
         hiiA.push(rc, psi, k, 0);
-        hiiB.push(2.6 + 12 * Math.sqrt(big) * (0.7 + 0.6 * R()), 1.2 + 2.4 * R(), R() * 100, c);
+        hiiB.push(4 + 17 * Math.sqrt(big) * (0.7 + 0.6 * R()), 2.2 + 3.6 * R(), R() * 100, c);
       }
     }
-    out.young = add(starPoints(U, 'young', new Float32Array(PA), new Float32Array(BA), new Float32Array(CA), { bright: 0.55 }));
+    out.young = add(starPoints(U, 'young', new Float32Array(PA), new Float32Array(BA), new Float32Array(CA), { bright: 0.3 }));
   }
 
   // ── the great star-forming complex (nebula portal): fixed in the pattern frame
@@ -402,7 +402,7 @@ export function buildStars({ U, hi, sats, complex }) {
     for (let i = 0; i < 16; i++) {
       const rr = complex.r + gauss(R) * 14, ang = complex.ang + gauss(R) * 20 / complex.r;
       hiiA.push(rr, ang, complex.y + gauss(R) * 3, 1);
-      hiiB.push(i === 0 ? 30 : 8 + 16 * R(), i === 0 ? 2.2 : 1.5 + 2.0 * R(), R() * 100, 0);
+      hiiB.push(i === 0 ? 34 : 9 + 18 * R(), i === 0 ? 3.0 : 2.4 + 2.6 * R(), R() * 100, 0);
     }
   }
 
@@ -411,9 +411,9 @@ export function buildStars({ U, hi, sats, complex }) {
     const R = rng(16), n = 26;
     const P = new Float32Array(n * 3), B = new Float32Array(n * 4), C = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      const a = 1.2 + 4.5 * R(), e = 0.2 + 0.72 * R();
+      const a = 4 + 10 * R(), e = 0.2 + 0.7 * R();
       P[i * 3] = a; P[i * 3 + 1] = e; P[i * 3 + 2] = R() * TAU;
-      B[i * 4] = Math.acos(2 * R() - 1); B[i * 4 + 1] = R() * TAU; B[i * 4 + 2] = R() * TAU; B[i * 4 + 3] = Math.sqrt(1.2 / (a * a * a));
+      B[i * 4] = Math.acos(2 * R() - 1); B[i * 4 + 1] = R() * TAU; B[i * 4 + 2] = R() * TAU; B[i * 4 + 3] = Math.sqrt(40 / (a * a * a));
       C[i * 4] = 6 + 10 * R(); C[i * 4 + 1] = 18000 + 9000 * R();
     }
     out.sstars = add(starPoints(U, 'kepler', P, B, C, { bright: 1 }));
@@ -462,7 +462,8 @@ export function buildStars({ U, hi, sats, complex }) {
       let x, y, z, T, I;
       if (s.type === 'irr') {
         const u = R();
-        if (u < 0.35) { x = gauss(R) * 55; y = gauss(R) * 9; z = gauss(R) * 15; }              // bar
+        if (u < 0.3) { x = gauss(R) * 42; y = gauss(R) * 10; z = gauss(R) * 16; }              // bar
+        else if (u < 0.5) { const k = Math.floor(R() * 5); x = [-70, 55, 20, -30, 80][k] + gauss(R) * 12; y = gauss(R) * 8; z = [30, -45, 60, -55, 15][k] + gauss(R) * 12; }
         else { const rr = -40 * Math.log(Math.max(1e-6, R() * R())); const a = R() * TAU; x = rr * Math.cos(a) + 25; y = gauss(R) * 10; z = rr * Math.sin(a) * 0.8 - 10; }
         const young = R() < 0.3;
         [T, I] = young ? [9000 + 18000 * Math.pow(R(), 2), 3 + 18 * Math.pow(R(), 3)] : tempLum(R, 'old');

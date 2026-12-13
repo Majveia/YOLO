@@ -43,7 +43,7 @@ uniform float uPlasma, uSig, uFreq, uKappa, uPGain, uTemp, uRidge, uFar, uCore, 
 uniform vec3 uE;
 // last-scattering surface
 uniform samplerCube uCMB;
-uniform float uCMBGain, uCMBRed;
+uniform float uCMBGain, uCMBRed, uCMBSmooth;
 // matter density (Eulerian snapshots, periodic)
 uniform highp sampler3D uSnapA, uSnapB;
 uniform vec4 uW0, uW1;
@@ -55,11 +55,11 @@ ${BLACKBODY}
 
 // a statistically isotropic temperature field → warm gold / rose / cobalt
 vec3 cmbColor(float d) {
-  float x = clamp(d * 0.45, -1.2, 1.2);
-  vec3 cold = vec3(0.20, 0.36, 1.00), mid = vec3(0.86, 0.46, 0.50), warm = vec3(1.00, 0.68, 0.30), hot = vec3(1.00, 0.93, 0.80);
-  vec3 c = x < 0.0 ? mix(mid, cold, smoothstep(0.0, 0.85, -x)) : mix(mid, warm, smoothstep(0.0, 0.65, x));
-  c = mix(c, hot, smoothstep(0.7, 1.15, x));
-  return c * (0.62 + 0.38 * x + 0.35 * max(x, 0.0) * max(x, 0.0));
+  float x = clamp(d * 0.48, -1.3, 1.3);
+  vec3 cold = vec3(0.12, 0.26, 1.00), mid = vec3(0.80, 0.30, 0.42), warm = vec3(1.00, 0.60, 0.20), hot = vec3(1.00, 0.90, 0.72);
+  vec3 c = x < 0.0 ? mix(mid, cold, smoothstep(0.05, 0.9, -x)) : mix(mid, warm, smoothstep(0.0, 0.6, x));
+  c = mix(c, hot, smoothstep(0.75, 1.25, x));
+  return c * exp(1.1 * x);
 }
 
 // self-similar turbulence: octave j has a fixed comoving pattern; as the scale
@@ -78,7 +78,7 @@ float pfield(vec3 w, out float ridge) {
     float n = noise(wq * exp2(fi) + warp * 1.6 + off);
     s += a * n; ws += a;
     float rg = 1.0 - abs(2.0 * n - 1.0);
-    rs += a * rg * rg * rg;
+    rs += a * rg * rg * rg * rg * rg;
   }
   ridge = rs / ws;
   return s / ws;
@@ -112,12 +112,13 @@ void main() {
       if (rr < uFireR) {
         float ridge;
         float n = pfield(w, ridge);
-        float m = mix(smoothstep(0.32, 0.74, n), smoothstep(0.30, 0.85, ridge), uRidge);
-        float k = uKappa * (0.25 + 1.6 * m);
+        // clouds with clear gaps: sharp density boundaries, hotter cores
+        float base = mix(n, 0.36 + 0.5 * ridge, uRidge);
+        float m = smoothstep(0.47, 0.60, base);
+        float inner = smoothstep(0.56, 0.76, base);
+        float k = uKappa * (0.06 + 2.0 * m);
         float a = 1.0 - exp(-k * ds);
-        float T = uTemp * (0.84 + 0.34 * m);
-        vec3 S = blackbody(T) * uPGain * (0.10 + 2.6 * m * m);
-        S += blackbody(uTemp * 1.4) * uCore * exp(-rr * rr * 0.02);
+        vec3 S = blackbody(uTemp * (0.84 + 0.3 * inner)) * uPGain * (0.04 + 0.7 * m + 2.4 * inner * inner);
         col += tr * a * S;
         tr *= 1.0 - a;
         if (tr < 0.01) break;
@@ -126,8 +127,14 @@ void main() {
     }
     // the medium continues beyond the march (an opaque glow toward the source)
     float toward = pow(max(dot(rd, dirE), 0.0), 6.0);
-    vec3 farS = blackbody(uTemp) * uPGain * (0.55 + 0.9 * toward) + blackbody(uTemp * 1.4) * uCore * toward * 0.5;
+    vec3 farS = blackbody(uTemp) * uPGain * (0.1 + 0.5 * toward);
     col += tr * farS * uFarGlow * (uFireR > 1e4 ? 1.0 : 0.0);
+    vec3 we = uE - uCamPos;
+    float al = dot(we, rd);
+    if (al > 0.0) {
+      float b2 = max(dot(we, we) - al * al, 0.0);
+      col += blackbody(uTemp * 1.5) * uCore * (exp(-b2 * 0.6) + 0.3 * exp(-b2 * 0.06)) * (0.45 + 0.55 * tr);
+    }
     col *= uPlasma;
     tr = mix(1.0, tr, uPlasma);
   }
@@ -155,7 +162,8 @@ void main() {
   }
 
   if (uCMBGain > 0.0) {
-    float d = texture(uCMB, rd).r;
+    vec2 cm = texture(uCMB, rd).rg;
+    float d = mix(cm.r, cm.g * 1.1, uCMBSmooth);
     vec3 c = cmbColor(d);
     c = mix(c, c * vec3(1.0, 0.42, 0.34) * (0.7 + 0.3 * smoothstep(-1.0, 1.5, d)), uCMBRed);
     col += tr * c * uCMBGain;
@@ -177,13 +185,16 @@ in vec3 vDir;
 layout(location = 0) out vec4 oColor;
 void main() {
   vec3 n = normalize(vDir);
-  float v = 0.0;
+  float v = 0.0, vl = 0.0, nl = 0.0;
   for (int i = 0; i < uN; i++) {
     vec4 w = texelFetch(uWaves, ivec2(i, 0), 0);
-    v += cos(dot(w.xyz, n) + w.w);
+    float c = cos(dot(w.xyz, n) + w.w);
+    v += c;
+    if (dot(w.xyz, w.xyz) < 6400.0) { vl += c; nl += 1.0; }
   }
   v *= sqrt(2.0 / float(uN));
-  oColor = vec4(v, 0.0, 0.0, 1.0);
+  vl *= sqrt(2.0 / max(nl, 1.0));
+  oColor = vec4(v, vl, 0.0, 1.0);
 }`;
 
 // ── shared Zel'dovich displacement for every Lagrangian tracer ─────────────

@@ -25,7 +25,7 @@ uniform float uTime;
 uniform vec2 uResolution;
 uniform vec3 uColOld, uColYoung, uColHii;
 uniform vec2 uNear, uStep;
-uniform float uPixAng, uSkyGain, uDC, uDustNoise;
+uniform float uPixAng, uSkyGain, uDC, uDustNoise, uNearG;
 uniform vec3 uGc[NG];
 uniform mat3 uGm[NG];
 uniform vec3 uGa[NG];
@@ -58,6 +58,9 @@ vec3 gCum(float t) {
   for (int i = 0; i < NG; i++) if (gK[i] > 0.0) s += uGa[i] * (gK[i] * erfa(gk[i] * (t - gt[i])));
   return s;
 }
+// bulge light within uNearG of the camera is mostly resolved into the particles: keep 15 %
+vec3 G0, GD;
+vec3 gEff(float t) { return t < uNearG ? 0.15 * gCum(t) + 0.85 * G0 : gCum(t) - 0.85 * (GD - G0); }
 vec3 gTot() {
   vec3 s = vec3(0.0);
   for (int i = 0; i < NG; i++) s += uGa[i] * gK[i];
@@ -128,9 +131,10 @@ void main() {
   setupG(ro, rd);
   vec3 L = vec3(0.0), T = vec3(1.0);
   float t0, t1;
-  vec3 Bp = gCum(0.0);
+  G0 = gCum(0.0); GD = gCum(uNearG);
+  vec3 Bp = G0;
   if (slab(ro, rd, t0, t1)) {
-    vec3 B0 = gCum(t0);
+    vec3 B0 = gEff(t0);
     L += B0 - Bp; Bp = B0;
     float t = t0;
     float hor = length(rd.xz);
@@ -147,13 +151,14 @@ void main() {
       float ya = ro.y + rd.y * t, yb = ro.y + rd.y * tn;
       float foot = max(tm * uPixAng, 0.3 * dt * hor);
       vec4 M = mapAt(pm.xz, log2(max(foot / uTexel, 1.0)));
-      vec3 Bn = gCum(tn);
+      vec3 Bn = gEff(tn);
       float iO = 0.86 * vint(ya, yb, dt, H_OLD) + 0.14 * vint(ya, yb, dt, H_THICK);
       float iY = vint(ya, yb, dt, H_YOUNG), iH = vint(ya, yb, dt, H_HII), iD = vint(ya, yb, dt, H_DUST);
       float nw = smoothstep(uNear.x, uNear.y, tm);
       vec3 E = (M.r * iO * uColOld + M.g * iY * uColYoung + M.b * iH * uColHii) * nw;
       vec2 pq = rot2(vec2(pm.x, -pm.z), -uPat);
-      float dn = mix(1.0, 0.3 + 1.4 * noise(vec3(pq.x, pm.y * 2.0, pq.y) * 0.085), uDustNoise);
+      float dn0 = noise(vec3(pq.x, pm.y * 2.0, pq.y) * 0.085) * 0.65 + noise(vec3(pq.x, pm.y * 3.0, pq.y) * 0.31) * 0.35;
+      float dn = mix(1.0, 0.15 + 2.2 * dn0 * dn0, uDustNoise);
       vec3 tau = uKappa * M.a * iD * dn * uRedden;
       vec3 Ts = exp(-tau);
       vec3 fs = (1.0 - Ts) / max(tau, vec3(1e-4));
@@ -162,7 +167,7 @@ void main() {
       if (t >= t1 - 1e-3 || max(T.r, max(T.g, T.b)) < 0.003) break;
     }
   }
-  L += T * (gTot() - Bp);
+  L += T * (gTot() - 0.85 * (GD - G0) - Bp);
   L += T * sky(rd, uPixAng * 1.27) * uSkyGain;
   oColor = vec4(L, 1.0);
 }`;
@@ -173,7 +178,7 @@ export class GalaxyVolume extends FullscreenSky {
       uMap: U.uMap, uExt: U.uExt, uPat: U.uPat, uTexel: U.uTexel, uKappa: U.uKappa, uRedden: U.uRedden,
       uColOld: { value: new THREE.Vector3() }, uColYoung: { value: new THREE.Vector3() }, uColHii: { value: new THREE.Vector3() },
       uNear: { value: new THREE.Vector2(6, 60) }, uStep: { value: new THREE.Vector2(2.0, 0.06) },
-      uPixAng: { value: 0.001 }, uSkyGain: { value: 1 }, uDC: { value: 0.125 }, uDustNoise: { value: 1 },
+      uPixAng: { value: 0.001 }, uSkyGain: { value: 1 }, uDC: { value: 0.125 }, uDustNoise: { value: 1 }, uNearG: { value: 30 },
       uGc: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },
       uGm: { value: Array.from({ length: NG }, () => new THREE.Matrix3()) },
       uGa: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },

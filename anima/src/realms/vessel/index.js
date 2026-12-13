@@ -39,7 +39,7 @@ vec3 sky(vec3 d) {
   float o3 = exp(-nr * 24.0) * smoothstep(0.45, 0.8, w1 + 0.1 * rr);
   col += vec3(1.0, 0.33, 0.4) * ha * 0.045 + vec3(0.22, 0.8, 0.74) * o3 * 0.022;
   float ks = max(dot(d, uKeyDir), 0.0);
-  col += uKeyCol * ((1.0 - uEnv) * pow(ks, 5000.0) * 40.0 + pow(ks, 700.0) * 0.8 + pow(ks, 60.0) * 0.05 + pow(ks, 8.0) * 0.008);
+  col += uKeyCol * ((1.0 - uEnv) * pow(ks, 14000.0) * 30.0 + pow(ks, 700.0) * 0.8 + pow(ks, 60.0) * 0.05 + pow(ks, 8.0) * 0.008);
   return col;
 }
 void main() { oColor = vec4(sky(normalize(vDir)), 1.0); }`;
@@ -71,7 +71,7 @@ export default class VesselRealm extends Realm {
     };
     this.sky = new FullscreenSky({ fragmentShader: SKY, uniforms: { ...U, uEnv: { value: 0 } }, noise: this.app.noise3D });
     this.scene.add(this.sky);
-    this.stars = new Starfield({ count: this.app.quality === 'low' ? 9000 : 22000, seed: 9, band: 0.4, bandNormal: BAND, brightness: 1.0 });
+    this.stars = new Starfield({ count: this.app.quality === 'low' ? 6000 : 12000, seed: 9, band: 0.22, bandNormal: BAND, brightness: 0.85 });
     this.scene.add(this.stars);
 
     // reflections: a PMREM of this very sky (the star's disc left to the key light)
@@ -91,14 +91,14 @@ export default class VesselRealm extends Realm {
     this.portals = [];
     const P = (name, pos, target, fov, extra = {}) => ({ name, pos, target, fov, t: 12, ship: SHIPS[name], ...extra });
     this.presets = [
-      P('hero', [1.3, 0.46, -1.24], [0.0, -0.015, 0.05], 34),
-      P('profile', [2.05, 0.12, 0.0], [0.0, 0.01, 0.0], 30),
+      P('hero', [0.95, 0.85, -1.22], [0.0, -0.02, 0.06], 32),
+      P('profile', [2.05, 0.26, 0.04], [0.0, 0.02, 0.02], 30),
       P('below', [-0.95, -0.82, -0.98], [0.02, 0.02, 0.06], 36),
       P('chase', [0, 0.9, 3.2], [0, -0.15, -4], 50),
       P('top', [0, 2.6, 0.02], [0, 0, 0], 32, { up: [0, 0, -1] }),
-      P('core', [0.2, 0.155, -0.4], [0, 0.045, -0.15], 28),
-      P('boost', [1.75, 0.95, -2.0], [-0.35, -0.15, 0.9], 44),
-      P('silhouette', [-1.05, -0.95, 1.55], [0.15, 0.2, -0.25], 40),
+      P('core', [0.16, 0.2, -0.36], [0, 0.075, -0.14], 30),
+      P('boost', [-1.35, 0.75, -1.45], [0.25, -0.12, 0.55], 46),
+      P('silhouette', [-1.145, -1.426, 1.368], [0.05, 0.03, -0.02], 38),
     ];
     this.cfg = SHIPS.hero; this.tEnd = 12;
     this._q1 = new THREE.Quaternion(); this._q2 = new THREE.Quaternion();

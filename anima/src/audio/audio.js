@@ -12,6 +12,8 @@
 import { NARRATION } from './narration.js';
 import { scoreIntro, BEDS } from './score.js';
 
+// music sits ~10 dB up from the instruments' nominal levels; the narrator ducks it under each line
+const INTRO_GAIN = 3.3, BED_GAIN = 3.0;
 const NAMES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export function midi(n) {
   if (typeof n === 'number') return n;
@@ -29,10 +31,10 @@ export class Sound {
     this.live = new Set();         // sustained oscillators that follow the redshift
   }
 
-  async init(voiceUrl) {
+  async init(voiceUrl, opts = {}) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+    if (!AC && !opts.ctx) return;
+    const ctx = this.ctx = opts.ctx || new AC({ latencyHint: 'interactive' });
     const sr = ctx.sampleRate;
     // buses
     this.master = ctx.createGain(); this.master.gain.value = 0.92;
@@ -307,16 +309,16 @@ export class Sound {
     const ctx = this.ctx, bus = o.bus || this.introBus, g0 = o.gain ?? 0.9;
     const sub = this._osc('sine', 92, t), sg = ctx.createGain();
     sub.frequency.setValueAtTime(92, t); sub.frequency.exponentialRampToValueAtTime(23, t + 3.4);
-    sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(g0, t + 0.012); sg.gain.exponentialRampToValueAtTime(0.0001, t + 5.5);
+    sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(g0 * 0.75, t + 0.012); sg.gain.exponentialRampToValueAtTime(0.0001, t + 5.5);
     sub.connect(sg); sg.connect(this.master); this._end(sub, t + 5.6);
     const n = ctx.createBufferSource(); n.buffer = this.noise; n.loop = true;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
     lp.frequency.setValueAtTime(7000, t); lp.frequency.exponentialRampToValueAtTime(90, t + (o.wash ?? 6));
-    const ng = ctx.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(g0 * 0.42, t + 0.02); ng.gain.exponentialRampToValueAtTime(0.0001, t + (o.wash ?? 6) + 1);
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(g0 * 0.16, t + 0.02); ng.gain.exponentialRampToValueAtTime(0.0001, t + (o.wash ?? 6) + 1);
     n.connect(lp); lp.connect(ng); ng.connect(bus); n.start(t); this._end(n, t + (o.wash ?? 6) + 1.2);
     const c = ctx.createBufferSource(); c.buffer = this.noise;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
-    const cg = ctx.createGain(); cg.gain.setValueAtTime(g0 * 0.4, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    const cg = ctx.createGain(); cg.gain.setValueAtTime(g0 * 0.13, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
     c.connect(hp); hp.connect(cg); cg.connect(bus); c.start(t); this._end(c, t + 0.2);
   }
 
@@ -425,12 +427,12 @@ export class Sound {
       const s = this._speak(L, t0 + start, start - L.cue);
       if (s) nodes.push(s);
       // duck the music under the voice
-      this.duck.gain.setTargetAtTime(0.66, t0 + start - 0.2, 0.12);
+      this.duck.gain.setTargetAtTime(0.42, t0 + start - 0.2, 0.12);
       this.duck.gain.setTargetAtTime(1.0, t0 + end + 0.3, 0.5);
     }
     this.introBus.gain.cancelScheduledValues(now);
     this.introBus.gain.setValueAtTime(0.0001, now);
-    this.introBus.gain.linearRampToValueAtTime(1, now + 0.5);
+    this.introBus.gain.linearRampToValueAtTime(INTRO_GAIN, now + 0.5);
     scoreIntro(this, t0, from);
     this.intro = { t0, nodes };
     return { t0 };
@@ -455,7 +457,7 @@ export class Sound {
     const def = BEDS[id] || BEDS.galaxy;
     this.bed = { id, def, next: t + 0.2, chord: 0, nextNote: t + 1.5, nextLead: t + 25 + Math.random() * 20, voices: [] };
     this.bedBus.gain.cancelScheduledValues(t);
-    this.bedBus.gain.setTargetAtTime(1, t, fadeIn / 3);
+    this.bedBus.gain.setTargetAtTime(BED_GAIN, t, fadeIn / 3);
   }
   bedOff(fade = 2) { if (!this.ok) return; const t = this.ctx.currentTime; this.bedBus.gain.setTargetAtTime(0, t, fade / 3); }
   // call every frame: schedules the bed a little ahead of the clock

@@ -85,16 +85,16 @@ export function hullMaterial(U) {
       vec2 hullTracery(vec3 h, vec3 o) {
         float sig = h.x, chine = h.y, keel = h.z, u = abs(sig), z = o.z;
         float top = step(u, chine), bot = 1.0 - top;
-        float g = aaLine(abs(u - chine), 0.0021) * smoothstep(-0.492, -0.47, z);
-        g = max(g, aaLine(u, 0.0016) * clamp(smoothstep(-0.04, -0.028, z) + smoothstep(-0.48, -0.45, z) * (1.0 - smoothstep(-0.283, -0.27, z)), 0.0, 1.0));
-        float k = clamp(floor((z - 0.03) / 0.074 + 0.5), 0.0, 3.0);
-        vec2 lp = vec2(z - (0.03 + 0.074 * k), (chine - u) - 0.011);
-        float ld = min(lancetD(lp, 0.024, 0.006), abs(length(lp - vec2(0.0, 0.023)) - 0.0105));
-        g = max(g, aaLine(ld, 0.0012) * top);
+        float g = aaLine(abs(u - chine), 0.0023) * smoothstep(-0.432, -0.41, z);
+        g = max(g, aaLine(u, 0.0017) * clamp(smoothstep(-0.012, 0.0, z) + smoothstep(-0.42, -0.39, z) * (1.0 - smoothstep(-0.282, -0.27, z)), 0.0, 1.0));
+        float k = clamp(floor((z - 0.045) / 0.072 + 0.5), 0.0, 3.0);
+        vec2 lp = vec2(z - (0.045 + 0.072 * k), (chine - u) - 0.012);
+        float ld = min(lancetD(lp, 0.025, 0.007), abs(length(lp - vec2(0.0, 0.024)) - 0.011));
+        g = max(g, aaLine(ld, 0.0014) * top);
         float kd = keel - u;
-        g = max(g, aaLine(kd, 0.0014) * bot * smoothstep(-0.45, -0.41, z) * smoothstep(0.03, 0.034, abs(z + 0.15)));
-        g = max(g, aaLine(roseD(vec2(z + 0.15, (sig >= 0.0 ? 1.0 : -1.0) * kd), 0.026), 0.0012) * bot);
-        float dc = length(vec2(z + 0.155, u * 0.6));
+        g = max(g, aaLine(kd, 0.0015) * bot * smoothstep(-0.4, -0.36, z) * smoothstep(0.036, 0.04, abs(z + 0.14)));
+        g = max(g, aaLine(roseD(vec2(z + 0.14, (sig >= 0.0 ? 1.0 : -1.0) * kd), 0.032), 0.0014) * bot);
+        float dc = length(vec2(z + 0.14, u * 0.6));
         float wave = exp(-pow((dc - uWave) / 0.055, 2.0));
         return vec2(g, g * (0.5 + 2.4 * wave));
       }`,
@@ -127,7 +127,7 @@ export function glassMaterial(U) {
   const ang = RIB_ENDS.map(([x, z]) => Math.atan2(z - HUB[1], x - HUB[0]));
   const m = new THREE.MeshPhysicalMaterial({
     color: 0x000000, metalness: 0, roughness: 0.05, ior: 1.5,
-    iridescence: 1.0, iridescenceIOR: 1.42, iridescenceThicknessRange: [170, 620],
+    iridescence: 1.0, iridescenceIOR: 1.42, iridescenceThicknessMinimum: 230, iridescenceThicknessMaximum: 520,
     side: THREE.DoubleSide, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -158,7 +158,7 @@ export function glassMaterial(U) {
         for (int k = 0; k < 6; k++) d = min(d, sdSeg(p, HUBP, RIBE[k]));
         float dr = min(min(abs(r - RINGR.x), abs(r - RINGR.y)), abs(r - RINGR.z));
         float dte = (1.0 - w.z) * w.w, dle = w.z * w.w;
-        float v = max(max(aaLine(d, 0.0019), aaLine(dr, 0.0013)), max(aaLine(dte, 0.0017), aaLine(dle, 0.0022)));
+        float v = max(max(aaLine(d, 0.0026), aaLine(dr, 0.0018)), max(aaLine(dte, 0.0024), aaLine(dle, 0.003)));
         float a = atan(hp.y, hp.x), sec = 0.0;
         for (int k = 0; k < 6; k++) sec += step(RIBA[k], a);
         cell = sec * 4.0 + step(RINGR.x, r) + step(RINGR.y, r) + step(RINGR.z, r);
@@ -169,7 +169,7 @@ export function glassMaterial(U) {
       color_fragment: /* glsl */`
         float vCell, vDmin, vR;
         float vVein = wingVeins(vWing, vCell, vDmin, vR);
-        float vTf = triW(0.21 + 0.55 * hash12(vec2(vCell, 1.3)) + 0.9 * vR + 0.06 * sin(uTime * 0.37 + vCell * 1.7 + vWing.x * 11.0));
+        float vTf = triW(0.36 + 0.26 * hash12(vec2(vCell, 1.3)) + 0.35 * vR + 0.05 * sin(uTime * 0.37 + vCell * 1.7 + vWing.x * 11.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.74, 0.33), vVein);`,
       roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, 0.26, vVein);',
       metalnessmap_fragment: 'metalnessFactor = mix(metalnessFactor, 1.0, vVein);',
@@ -184,24 +184,28 @@ export function glassMaterial(U) {
         float nv = abs(dot(normal, V));
         vec3 L = normalize((viewMatrix * vec4(uKeyDir, 0.0)).xyz);
         vec3 film = thinFilm(vTf * 0.8 + 0.1);
-        film = mix(vec3(dot(film, vec3(0.3333))), film, 0.55);
+        film = mix(vec3(dot(film, vec3(0.3333))), film, 0.3) * vec3(1.0, 0.93, 0.82);
         float fr = pow(1.0 - nv, 3.0);
         float wv = exp(-pow((vR - uWave) / 0.07, 2.0));
-        totalEmissiveRadiance += film * uSheen * (0.03 + 0.25 * fr + 0.1 * wv) * (1.0 - vVein);
+        vec3 Rv = reflect(-V, normal);
+        float lobe = pow(saturate(dot(Rv, L)), 6.0);
+        totalEmissiveRadiance += film * uSheen * (0.04 + 0.28 * fr + 0.12 * wv) * (1.0 - vVein);
+        totalEmissiveRadiance += uKeyCol * film * lobe * 0.05 * (1.0 - vVein);
         float behind = step(dot(normal, L), 0.0);
         float fwd = pow(saturate(dot(-V, L)), 12.0);
-        totalEmissiveRadiance += uKeyCol * (1.0 - 0.5 * film) * behind * (0.006 + 0.28 * fwd) * (1.0 - vVein);
-        totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * vVein * uVein * (0.45 + 2.6 * wv);
+        totalEmissiveRadiance += uKeyCol * mix(vec3(1.0), film, 0.6) * behind * (0.002 + 0.05 * fwd) * (1.0 - vVein);
+        totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * vVein * uVein * (0.7 + 2.6 * wv);
       }`,
       lights_physical_fragment: /* glsl */`
         #ifdef USE_IRIDESCENCE
           material.iridescenceThickness = mix(iridescenceThicknessMinimum, iridescenceThicknessMaximum, vTf);
+          material.iridescence = 0.6 * (1.0 - vVein);
         #endif`,
     },
     replace: {
       opaque_fragment: /* glsl */`
         float vFres = 0.04 + 0.96 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0);
-        gl_FragColor = vec4(outgoingLight, mix(0.07 + 0.6 * vFres, 1.0, vVein));`,
+        gl_FragColor = vec4(outgoingLight, mix(0.12 + 0.6 * vFres, 1.0, vVein));`,
     },
   });
 }
@@ -210,14 +214,14 @@ export function glassMaterial(U) {
 export function gemMaterial(U) {
   const m = new THREE.MeshPhysicalMaterial({
     color: 0x000000, metalness: 0, roughness: 0.03, ior: 2.1,
-    iridescence: 0.35, iridescenceIOR: 1.9, iridescenceThicknessRange: [260, 720],
+    iridescence: 0.35, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 720,
     flatShading: true, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   });
   return inject(m, 'gem', U, {
-    fpars: 'uniform vec3 uCoreW, uCoreAx, uCoreCol;\nuniform float uCoreI;',
+    fpars: 'uniform vec3 uCoreW, uCoreAx, uCoreCol, uKeyDir, uKeyCol;\nuniform float uCoreI;\n' + THIN_FILM,
     after: {
       emissivemap_fragment: /* glsl */`{
         vec3 pv = -vViewPosition;
@@ -234,6 +238,15 @@ export function gemMaterial(U) {
         float hot = exp(-d2 / 1.8e-5);
         float halo = 1.0 / (1.0 + d2 / 9.0e-5);
         totalEmissiveRadiance += uCoreCol * uCoreI * (hot * 7.0 + halo * 0.55 + 0.05);
+        // flat facets catch a soft studio and the key: each facet one crisp value, so the cut reads
+        vec3 Rw = normalize((vec4(reflect(I, normal), 0.0) * viewMatrix).xyz);
+        float Fg = 0.17 + 0.83 * pow(1.0 - saturate(dot(normal, -I)), 5.0);
+        vec3 studio = uKeyCol * (pow(saturate(dot(Rw, uKeyDir)), 40.0) * 0.5 + pow(saturate(dot(Rw, uKeyDir)), 5.0) * 0.035)
+                    + vec3(0.3, 0.36, 0.5) * pow(saturate(Rw.y), 2.0) * 0.07;
+        totalEmissiveRadiance += studio * Fg * 2.0;
+        // fire: the heart's light split by the cut, a different hue per facet
+        vec3 fire = thinFilm(dot(normal, vec3(0.31, 0.57, 0.76)) * 3.0 + 0.2);
+        totalEmissiveRadiance += fire * uCoreCol * uCoreI * halo * 0.3;
       }`,
     },
     replace: {
@@ -311,12 +324,12 @@ export function plumeMaterial(U, noise, hi) {
         for (int i = 0; i < N; i++) {
           vec3 p = ro + rd * (t0 + (float(i) + j) * dt);
           float u = clamp(p.z / uLen, 0.0, 1.0), r2 = dot(p.xy, p.xy);
-          float s = uR0 * (0.55 + 1.3 * u);
-          float sheath = exp(-r2 / (s * s)) * pow(1.0 - u, 1.6);
-          float cs = uR0 * (0.24 + 0.22 * u);
-          float core = exp(-r2 / (cs * cs)) * pow(1.0 - u, 2.4) * smoothstep(0.0, 0.18, u + 0.03);
+          float s = uR0 * (0.5 + 1.4 * u);
+          float sheath = exp(-r2 / (s * s)) * exp(-4.2 * u) * smoothstep(0.0, 0.06, u + 0.01);
+          float cs = uR0 * (0.2 + 0.18 * u);
+          float core = exp(-r2 / (cs * cs)) * exp(-6.5 * u) * smoothstep(0.0, 0.12, u + 0.02);
           float n = noise(vec3(p.xy * 22.0, p.z * 4.0 - uTime * 7.0));
-          acc += vec3(0.3, 0.48, 1.0) * sheath * (0.45 + n) + vec3(0.82, 0.9, 1.0) * core * uHot;
+          acc += vec3(0.42, 0.58, 1.0) * sheath * (0.4 + 0.8 * n) + vec3(0.85, 0.92, 1.0) * core * uHot;
         }
         oColor = vec4(acc * dt * uPower, 1.0);
       }`,

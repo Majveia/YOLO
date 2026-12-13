@@ -15,6 +15,7 @@ import { G, DEG, omega, armAngle, polarToWorld, smooth } from './model.js';
 import { bakeDiskMap } from './diskmap.js';
 import { GalaxyVolume, setGauss } from './volume.js';
 import { buildStars, buildSun } from './stars.js';
+import { buildBlackHole } from './bh.js';
 
 const V3 = THREE.Vector3;
 const bb = (T) => blackbodyRGB(T);
@@ -117,6 +118,11 @@ export default class GalaxyRealm extends Realm {
     this.flight = { cruise: 14, boost: 95, accel: 2.2, camDist: 3.2, camHeight: 0.9, scale: 1, speedScale: (p) => this.speedScale(p) };
     this.keyLight = { dir: new V3(0, 0, 1), color: new THREE.Color(1.0, 0.86, 0.68), intensity: 1.6 };
 
+    this.bh = buildBlackHole({ noise: this.app.noise3D });
+    this.bh.userData.U.uGain.value = 4.0;
+    this.scene.add(this.bh);
+    this.nucFade = 1;
+
     this.presets = this._presets(T0, barAng, at);
     this.setTime(T0);
   }
@@ -128,21 +134,21 @@ export default class GalaxyRealm extends Realm {
     const pol = (r, ang, y) => polarToWorld(r, ang, y);
     const pat = G.OMP * T0;
     // 1. the establishing shot: 35° above the disk, 2.2 R away, the nucleus flaring open
-    p.push({ name: 'intro', pos: A(this.introPos), target: [0, 0, 0], fov: 42, t: T0, flare: 0.55 });
+    p.push({ name: 'establishing', pos: A(this.introPos), target: [0, 0, 0], fov: 42, t: T0, flare: 0.55 });
     // 2. face-on, majestic
-    p.push({ name: 'faceon', pos: A(pol(560, barAng + 2.2, 2550)), target: [0, 0, 0], fov: 52, t: T0 });
+    p.push({ name: 'faceon', pos: A(pol(300, barAng + 2.2, 2350)), target: [0, 0, 0], fov: 52, t: T0 });
     // 3. edge-on with the dust lane cutting the bulge
-    p.push({ name: 'edgeon', pos: A(pol(1650, barAng - 0.8, 62)), target: [0, 6, 0], fov: 38, t: T0 });
+    p.push({ name: 'edgeon', pos: A(pol(1550, barAng - 0.8, 58)), target: [0, 8, 0], fov: 40, t: T0 });
     // 4. inside the disk, between the arms, looking toward the core
-    const aIn = armAngle(780, 0) + 0.32 * Math.PI + pat;
-    p.push({ name: 'inside', pos: A(pol(780, aIn, 7)), target: A(pol(0, 0, 55)), fov: 72, t: T0 });
+    const aIn = armAngle(780, 0) + 0.06 * Math.PI + pat;
+    p.push({ name: 'inside', pos: A(pol(780, aIn, 7)), target: A(pol(0, 0, 50)), fov: 70, t: T0 });
     // 5. skimming an arm: HII regions and blue clusters along its leading edge
-    const c0 = pol(430, armAngle(430, 0) + 0.06 * Math.PI + pat, 30), c1 = pol(760, armAngle(760, 0) - 0.02 * Math.PI + pat, 0);
+    const c0 = pol(520, armAngle(520, 0) + 0.02 * Math.PI + pat, 24), c1 = this.complexAt(T0);
     p.push({ name: 'arm', pos: A(c0), target: A(c1), fov: 60, t: T0 });
     // 6. near the bulge: bar, offset dust lanes, nuclear ring
     p.push({ name: 'bulge', pos: A(pol(430, barAng + Math.PI / 2 + 0.35, 165)), target: [0, 0, 0], fov: 52, t: T0 });
     // 7. approaching the black hole
-    p.push({ name: 'blackhole', pos: A(pol(78, barAng + 1.1, 20)), target: [0, 1, 0], fov: 50, t: T0 });
+    p.push({ name: 'blackhole', pos: A(pol(21, barAng + 1.1, 4.2)), target: [0, 0.2, 0], fov: 46, t: T0, exposure: 0.8 });
     // 8. beside the sun of the system portal, the band and the bulge beyond
     const s = this.sunAt(T0), sr = s.clone().setY(0).normalize(), stg = new V3(-sr.z, 0, sr.x);
     p.push({ name: 'sun', pos: A(s.clone().addScaledVector(sr, 16).addScaledVector(stg, 9).add(new V3(0, 3.5, 0))), target: [0, 45, 0], fov: 66, t: T0 });
@@ -192,15 +198,15 @@ export default class GalaxyRealm extends Realm {
     const pix = this._pix || 0.0013;
     // widen small Gaussians to the pixel footprint (flux-conserving), so the nucleus never aliases
     const W = (c, s, a) => { const d = camPos ? camPos.distanceTo(c) : 2600; const w = 0.75 * d * pix; const se = Math.sqrt(s * s + w * w); return [se, a * Math.pow(s / se, 3)]; };
-    let [s0, a0] = W(O, 1.1, 22 * (1 + 30 * fl));
+    let [s0, a0] = W(O, 1.1, 22 * (1 + 30 * fl) * this.nucFade);
     setGauss(v, 0, O, X, ey, Z, s0, s0, s0, [1, 0.95, 0.88], a0);
-    let [s1, a1] = W(O, 9, 0.33 * (1 + 2.5 * fl));
-    setGauss(v, 1, O, X, ey, Z, s1, s1 * 0.8, s1, bb(4900), a1);
-    setGauss(v, 2, O, X, ey, Z, 32, 23, 32, bb(4500), 0.043 * (1 + 0.4 * fl));
-    setGauss(v, 3, O, X, ey, Z, 85, 53, 85, bb(4300), 0.0075);
-    setGauss(v, 4, O, ex, ey, ez, 95, 20, 30, bb(4500), 0.024);
-    setGauss(v, 5, ex.clone().multiplyScalar(0.78 * G.RBAR), ex, ey, ez, 30, 14, 20, bb(4700), 0.016);
-    setGauss(v, 6, ex.clone().multiplyScalar(-0.78 * G.RBAR), ex, ey, ez, 30, 14, 20, bb(4700), 0.016);
+    let [s1, a1] = W(O, 12, 0.21 * (1 + 2.5 * fl));
+    setGauss(v, 1, O, X, ey, Z, s1, s1 * 0.8, s1, bb(5000), a1);
+    setGauss(v, 2, O, X, ey, Z, 55, 37, 55, bb(4600), 0.032 * (1 + 0.4 * fl));
+    setGauss(v, 3, O, X, ey, Z, 130, 78, 130, bb(4400), 0.0046);
+    setGauss(v, 4, O, ex, ey, ez, 105, 24, 30, bb(4500), 0.033);
+    setGauss(v, 5, ex.clone().multiplyScalar(0.78 * G.RBAR), ex, ey, ez, 30, 15, 20, bb(4700), 0.032);
+    setGauss(v, 6, ex.clone().multiplyScalar(-0.78 * G.RBAR), ex, ey, ez, 30, 15, 20, bb(4700), 0.032);
     setGauss(v, 7, O, X, ey, Z, 520, 286, 520, bb(4700), 1.4e-5);
   }
 
@@ -214,7 +220,14 @@ export default class GalaxyRealm extends Realm {
       this._pix = 2 * Math.tan(cam.fov * DEG / 2) / h;
     }
     if (ctx?.preset && ctx.preset.flare !== undefined) this.coreFlare = ctx.preset.flare;
+    const dc = cam ? cam.position.length() : 2600;
+    this.nucFade = smooth(30, 260, dc);
     this._gauss(t, cam?.position);
+    if (this.bh) {
+      this.bh.userData.U.uTime.value = t;
+      const ppr = 1 / (this._pix || 0.0013);
+      this.bh.visible = this.bh.userData.size / Math.max(dc, 1e-3) * ppr > 2.5;
+    }
     this.complexAt(t, this.portals[1].position);
     this.sunAt(t, this.portals[2].position);
   }
@@ -233,7 +246,8 @@ export default class GalaxyRealm extends Realm {
     const c = ctx?.camera?.position;
     const h = c ? Math.abs(c.y) : 1500, r = c ? Math.hypot(c.x, c.z) : 2000;
     const inDisk = (1 - smooth(25, 420, h)) * (1 - smooth(1100, 1700, r));
-    let exposure = THREE.MathUtils.lerp(1.0, 0.55, inDisk);
+    const dcore = c ? c.length() : 2600;
+    let exposure = THREE.MathUtils.lerp(0.85, 0.5, inDisk) * (0.55 + 0.45 * smooth(40, 500, dcore));
     if (ctx?.preset?.exposure) exposure = ctx.preset.exposure;
     const fl = this.coreFlare;
     return {

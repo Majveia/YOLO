@@ -61,9 +61,12 @@ export class Engine {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     if (this.fixedScale == null) {
-      // fit the pixel budget once; the frame-time controller refines it afterwards
-      this.maxScale = Math.min(1, Math.sqrt(this.budget / (w * h)));
-      this.scale = Math.min(this.scale === 1 ? this.maxScale : this.scale, this.maxScale);
+      // start inside the pixel budget; on desktop the frame-time controller may climb to native
+      // resolution (4K on a 4K panel) when the GPU has headroom, and remembers levels that ran hot
+      const fit = Math.min(1, Math.sqrt(this.budget / (w * h)));
+      this.maxScale = this.device.mobile ? fit : 1;
+      this.ceil = this.maxScale;
+      this.scale = Math.min(this.scale === 1 ? fit : this.scale, this.maxScale);
     } else this.scale = this.fixedScale;
     this._allocHdr();
   }
@@ -84,8 +87,11 @@ export class Engine {
     if (this.fixedScale != null || this.still) return;
     this.ema += (frameMs - this.ema) * 0.08;
     if (this.ema > refreshMs * 1.22) { this.hot++; this.cool = 0; } else if (this.ema < refreshMs * 1.06) { this.cool++; this.hot = 0; } else { this.hot = 0; this.cool = 0; }
-    if (this.hot > 40 && this.scale > 0.42) { this.scale = Math.max(0.42, this.scale * 0.88); this.hot = 0; this._allocHdr(); }
-    else if (this.cool > 240 && this.scale < this.maxScale) { this.scale = Math.min(this.maxScale, this.scale * 1.08); this.cool = 0; this._allocHdr(); }
+    const top = Math.min(this.maxScale, this.ceil ?? this.maxScale);
+    if (this.hot > 40 && this.scale > 0.42) { this.ceil = Math.min(this.ceil ?? 1, this.scale * 0.97); this.scale = Math.max(0.42, this.scale * 0.88); this.hot = 0; this._allocHdr(); }
+    else if (this.cool > 240 && this.scale < top - 0.004) { this.scale = Math.min(top, this.scale * 1.08); this.cool = 0; this._allocHdr(); }
+    // the memory of a hot level fades over a minute or two, so a calmer scene can climb again
+    if (this.ceil != null && this.ceil < this.maxScale) this.ceil = Math.min(this.maxScale, this.ceil + frameMs * 1e-6);
   }
   render(scene, camera, post, time) {
     const r = this.renderer;

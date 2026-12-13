@@ -34,10 +34,10 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 export const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // ── hull ────────────────────────────────────────────────────────────────────
-export const HULL = { zNose: -0.5, zTail: 0.37 };
-const HW = monotone([[0, 0], [0.03, 0.0095], [0.08, 0.022], [0.16, 0.038], [0.28, 0.055], [0.42, 0.069], [0.56, 0.078], [0.7, 0.08], [0.82, 0.076], [0.92, 0.067], [1, 0.057]]);
-const HT = monotone([[0, 0], [0.03, 0.0065], [0.08, 0.014], [0.16, 0.023], [0.28, 0.032], [0.42, 0.04], [0.56, 0.046], [0.7, 0.05], [0.84, 0.053], [1, 0.055]]);
-const HB = monotone([[0, 0], [0.03, 0.005], [0.08, 0.01], [0.16, 0.016], [0.28, 0.022], [0.42, 0.028], [0.56, 0.033], [0.7, 0.038], [0.84, 0.045], [1, 0.053]]);
+export const HULL = { zNose: -0.44, zTail: 0.352 };
+const HW = monotone([[0, 0], [0.03, 0.013], [0.08, 0.03], [0.16, 0.052], [0.28, 0.074], [0.42, 0.089], [0.56, 0.096], [0.7, 0.094], [0.82, 0.086], [0.92, 0.074], [1, 0.063]]);
+const HT = monotone([[0, 0], [0.03, 0.009], [0.08, 0.02], [0.16, 0.035], [0.28, 0.051], [0.42, 0.063], [0.56, 0.07], [0.7, 0.071], [0.84, 0.067], [1, 0.062]]);
+const HB = monotone([[0, 0], [0.03, 0.007], [0.08, 0.015], [0.16, 0.025], [0.28, 0.036], [0.42, 0.045], [0.56, 0.051], [0.7, 0.055], [0.84, 0.057], [1, 0.059]]);
 
 export const hullS = (z) => (z - HULL.zNose) / (HULL.zTail - HULL.zNose);
 export function hullSection(s) {
@@ -114,23 +114,23 @@ export function buildHull(hi = true) {
 }
 
 // ── engine: gold collar (lathe), rose grid, floating halo ─────────────────────
-export const ENGINE = { zGrid: 0.412, rGrid: 0.0586, zExit: 0.438, rHalo: 0.094, zHalo: 0.424 };
+export const ENGINE = { zGrid: 0.412, rGrid: 0.0645, zExit: 0.438, rHalo: 0.104, zHalo: 0.424 };
 export function buildCollar(hi = true) {
   const prof = [[0.0565, 0.352], [0.06, 0.362], [0.0655, 0.378], [0.07, 0.396], [0.0728, 0.412], [0.074, 0.423], [0.0738, 0.43],
     [0.0722, 0.4355], [0.0695, 0.4385], [0.066, 0.4392], [0.0627, 0.4375], [0.0605, 0.4335], [0.059, 0.426], [0.058, 0.414], [0.0572, 0.4]];
-  const pts = prof.map(([r, z]) => new THREE.Vector2(r, z));
+  const pts = prof.map(([r, z]) => new THREE.Vector2(r * 1.1, z));
   const g = new THREE.LatheGeometry(pts, hi ? 96 : 48);
   g.rotateX(Math.PI / 2);     // lathe axis Y → Z (y ↦ z)
   return g;
 }
 export function buildHalo(hi = true) {
-  const g = new THREE.TorusGeometry(ENGINE.rHalo, 0.0024, hi ? 12 : 8, hi ? 160 : 80);
+  const g = new THREE.TorusGeometry(ENGINE.rHalo, 0.0028, hi ? 12 : 8, hi ? 160 : 80);
   g.translate(0, 0, ENGINE.zHalo);
   const parts = [g];
   for (let k = 0; k < 4; k++) {   // four fine struts hold the halo off the collar
     const a = Math.PI / 4 + (k * Math.PI) / 2;
-    const s = new THREE.CylinderGeometry(0.0011, 0.0011, ENGINE.rHalo - 0.072, 6, 1);
-    s.rotateZ(-Math.PI / 2); s.translate((ENGINE.rHalo + 0.072) / 2, 0, 0);
+    const s = new THREE.CylinderGeometry(0.0013, 0.0013, ENGINE.rHalo - 0.0795, 6, 1);
+    s.rotateZ(-Math.PI / 2); s.translate((ENGINE.rHalo + 0.0795) / 2, 0, 0);
     s.rotateZ(a); s.translate(0, 0, ENGINE.zHalo);
     parts.push(s);
   }
@@ -138,10 +138,10 @@ export function buildHalo(hi = true) {
 }
 
 // ── wings: crescent fan-vaults of glass ──────────────────────────────────────
-export const WING = { xRoot: 0.045, span: 0.46, zLe0: -0.07, sweep: 0.34, sweepPow: 1.5, chord0: 0.3, y0: -0.006, dihedral: 0.105, curl: 0.05, camber: 0.01 };
-export const HUB = [0.05, -0.062];                       // the springing point of the fan
+export const WING = { xRoot: 0.05, span: 0.5, zLe0: -0.075, sweep: 0.36, sweepPow: 1.5, chord0: 0.31, y0: -0.004, dihedral: 0.105, curl: 0.055, camber: 0.011 };
+export const HUB = [0.055, -0.066];                       // the springing point of the fan
 export const CUSPS = [0.14, 0.29, 0.44, 0.59, 0.73, 0.86];
-export const RINGS = [0.15, 0.28, 0.4];
+export const RINGS = [0.16, 0.3, 0.43];
 export const wingX = (e) => WING.xRoot + WING.span * e;
 export const zLe = (e) => WING.zLe0 + WING.sweep * Math.pow(Math.max(e, 0), WING.sweepPow);
 const chordB = (e) => WING.chord0 * Math.pow(Math.max(0, 1 - Math.pow(e, 1.9)), 0.55) * (1 - 0.2 * e);
@@ -240,12 +240,12 @@ export function buildSpar(side, hi = true) {
     o.x *= side; o.sub(new THREE.Vector3(side * WING_PIVOT.x, WING_PIVOT.y, WING_PIVOT.z));
     return o;
   };
-  const radius = (t) => { const e = -0.14 + 1.14 * t, r = 0.0058 - 0.0034 * smooth(0.15, 1, e); return [r * 0.72, r * 1.25]; };
+  const radius = (t) => { const e = -0.14 + 1.14 * t, r = 0.0074 - 0.0044 * smooth(0.15, 1, e); return [r * 0.72, r * 1.25]; };
   return sweepTube(center, radius, hi ? 120 : 60, hi ? 14 : 8);
 }
 
 // ── canopy: a marquise-cut gem seated on the spine ───────────────────────────
-export const GEM = { zc: -0.155, L: 0.22, W: 0.058 };
+export const GEM = { zc: -0.14, L: 0.25, W: 0.074 };
 const gR = ((GEM.L / 2) ** 2 + (GEM.W / 2) ** 2) / GEM.W, gCx = gR - GEM.W / 2, gTh = Math.asin(GEM.L / 2 / gR);
 export function girdle(p, o = new THREE.Vector3()) {   // p ∈ [0,1): a vesica outline
   p = ((p % 1) + 1) % 1;
@@ -254,7 +254,7 @@ export function girdle(p, o = new THREE.Vector3()) {   // p ∈ [0,1): a vesica 
   else { th = gTh - 2 * gTh * ((p - 0.5) / 0.5); x = gCx - gR * Math.cos(th); }
   return o.set(x, 0, GEM.zc + gR * Math.sin(th));
 }
-export const CORE = new THREE.Vector3(0, hullTopY(GEM.zc, 0) + 0.0105, GEM.zc);
+export const CORE = new THREE.Vector3(0, hullTopY(GEM.zc, 0) + 0.013, GEM.zc);
 
 export function buildGem() {
   const M = 28, pts = [];
@@ -265,10 +265,10 @@ export function buildGem() {
   const G = [], R2 = [], TB = [];
   for (let i = 0; i < M; i++) {
     G.push(ring(i / M, 1, 1, 0.0012));
-    R2.push(ring((i + 0.5) / M, 0.74, 0.8, 0.0195));
-    TB.push(ring(i / M, 0.42, 0.55, 0.0292));
+    R2.push(ring((i + 0.5) / M, 0.74, 0.8, 0.026));
+    TB.push(ring(i / M, 0.42, 0.55, 0.0385));
   }
-  const ctr = new THREE.Vector3(0, hullTopY(GEM.zc, 0) + 0.0292, GEM.zc);
+  const ctr = new THREE.Vector3(0, hullTopY(GEM.zc, 0) + 0.0385, GEM.zc);
   const mid = new THREE.Vector3(0, hullTopY(GEM.zc, 0), GEM.zc);
   const tri = (a, b, c) => {   // wind every facet outward
     const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
@@ -289,7 +289,7 @@ export function buildGem() {
 }
 export function buildBezel() {
   const center = (t, o) => { girdle(t, o); o.y = hullTopY(o.z, o.x) + 0.0012; return o; };
-  return sweepTube(center, () => [0.0021, 0.0026], 160, 8, new THREE.Vector3(0, 1, 0), true);
+  return sweepTube(center, () => [0.0026, 0.0032], 160, 8, new THREE.Vector3(0, 1, 0), true);
 }
 
 // merge non-indexed/indexed geometries that share position + normal only

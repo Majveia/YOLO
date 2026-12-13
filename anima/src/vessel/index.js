@@ -57,6 +57,11 @@ export class Vessel {
     this.rose = add(rg, this.mRose);
     this.bezel = add(buildBezel(), this.mGold);
     this.gem = add(buildGem(), this.mGem, this.body, 2);
+    // the heart's aura: lets the seed of light read at chase distance and feed the bloom
+    this.aura = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glowMaterial(new THREE.Color(1.0, 0.8, 0.56), 0.0055, 2.4, 7));
+    this.aura.position.copy(CORE); this.aura.frustumCulled = false; this.aura.renderOrder = 7;
+    this.aura.onBeforeRender = (r, s, c) => { this.aura.material.uniforms.uPxK.value = pixelK(r, c); };
+    this.body.add(this.aura);
 
     this.wings = [-1, 1].map((side) => {
       const pivot = new THREE.Group();
@@ -67,8 +72,8 @@ export class Vessel {
       const tip = new THREE.Object3D();
       tip.position.set(side * (WING_TIP.x - WING_PIVOT.x), WING_TIP.y - WING_PIVOT.y, WING_TIP.z - WING_PIVOT.z);
       pivot.add(tip);
-      add(new THREE.SphereGeometry(0.0052, 16, 12), this.mGold, tip);
-      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glowMaterial(new THREE.Color(1.0, 0.86, 0.66), 0.0042, 22, 7));
+      add(new THREE.SphereGeometry(0.0062, 16, 12), this.mGold, tip);
+      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glowMaterial(new THREE.Color(1.0, 0.86, 0.66), 0.0048, 22, 7));
       lamp.position.set(side * 0.0016, 0.0042, 0.001); lamp.frustumCulled = false; lamp.renderOrder = 7;
       lamp.onBeforeRender = (r, s, c) => { lamp.material.uniforms.uPxK.value = pixelK(r, c); };
       tip.add(lamp);
@@ -146,7 +151,8 @@ export class Vessel {
     this.scale = k;
     this.group.scale.setScalar(k);
     this.trails.setScale(k);
-    for (const w of this.wings) w.lamp.material.uniforms.uSize.value = 0.0042 * k;
+    for (const w of this.wings) w.lamp.material.uniforms.uSize.value = 0.0048 * k;
+    this.aura.material.uniforms.uSize.value = 0.0055 * k;
     this.coreLight.distance = 0.3 * k; this.engineLight.distance = 0.6 * k;
   }
 
@@ -175,6 +181,7 @@ export class Vessel {
     U.uGlow.value = (0.85 + 0.25 * breath) * (1 + 0.6 * boost);
     U.uVein.value = (0.75 + 0.25 * breath) * (1 + 0.8 * boost);
     U.uSheen.value = 1 + 1.2 * boost;
+    this.aura.material.uniforms.uI.value = 2.4 * U.uCoreI.value;
 
     // engine: throttle and boost
     const thr = smooth(0, 1, Math.min(sp, 1)), over = clamp(sp - 1, 0, 1);
@@ -182,8 +189,8 @@ export class Vessel {
     this.mRose.uniforms.uPower.value = 3.0 * power * (0.96 + 0.04 * Math.sin(t * 23.0));
     this.mRose.uniforms.uRot.value = t * 0.05;
     const pu = this.mPlume.uniforms;
-    pu.uLen.value = 0.22 + 0.5 * thr + 0.25 * over + 0.9 * boost;
-    pu.uPower.value = 30 * power;
+    pu.uLen.value = 0.3 + 0.25 * thr + 0.2 * over + 1.0 * boost;
+    pu.uPower.value = 18 * power;
     pu.uHot.value = 0.6 + 1.6 * boost;
     this.plume.scale.z = pu.uLen.value;
     this.engineLight.intensity = 0.004 * power;

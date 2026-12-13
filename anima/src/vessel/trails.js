@@ -67,7 +67,7 @@ export class Trails {
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS,
       uniforms: { uPxK: { value: 0.002 }, uScale: { value: 1 }, uLife: { value: new THREE.Vector2(life[0], life[1]) } },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     this.object = new THREE.Group();
     this.object.name = 'vessel-trails';

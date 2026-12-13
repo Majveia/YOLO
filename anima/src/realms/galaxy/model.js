@@ -18,7 +18,7 @@ export const DEG = Math.PI / 180;
 export const G = {
   R: 1200,          // visible disk radius
   EXT: 1500,        // half-size of the baked disk map (pattern frame)
-  RD: 330,          // old-disk exponential scale length
+  RD: 300,          // old-disk exponential scale length
   H_OLD: 8.0,       // thin-disk sech² scale height (old stars)
   H_THICK: 24.0,    // thick disk
   H_YOUNG: 5.0, H_HII: 4.0, H_DUST: 4.5,
@@ -28,7 +28,7 @@ export const G = {
   V0: 8.0,          // flat rotation speed (units / s)
   RC: 110,          // rotation-curve core radius
   RCR: 1350,        // corotation radius of the spiral pattern
-  PITCH: 13 * DEG,
+  PITCH: 16 * DEG,
   R0: 190,          // arms start at the bar ends
   RBAR: 175,        // bar half-length
   NR: 34,           // nuclear ring radius
