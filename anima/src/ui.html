@@ -1,0 +1,44 @@
+<div id="gate" class="loading">
+  <div class="g-inner">
+    <h1 class="g-title">Anima Mundi</h1>
+    <p class="g-sub">the soul of the world</p>
+    <button id="enter" type="button" aria-label="Begin" disabled><span class="ring"></span><span class="core"></span></button>
+    <p class="g-note"><span class="g-load">gathering light<i class="bar"><b></b></i></span><span class="g-ready">touch the light to begin · sound on</span></p>
+  </div>
+</div>
+
+<div id="subs" aria-live="polite"></div>
+<div id="title" aria-hidden="true"><h2>Anima Mundi</h2><p>the soul of the world</p></div>
+<button id="skip" type="button" hidden>skip</button>
+
+<div id="hud">
+  <div id="marks"></div>
+  <div id="reticle"><i></i></div>
+  <div id="place"><span class="t"></span><span class="g"></span></div>
+  <div id="hint"></div>
+  <button id="menuBtn" type="button" aria-label="Menu"><i></i><i></i></button>
+  <div id="touch">
+    <div id="stick"><i id="knob"></i></div>
+    <button id="bSlow" type="button" aria-label="Slow"><i></i></button>
+    <button id="bBoost" type="button" aria-label="Soar"><i></i></button>
+  </div>
+</div>
+
+<div id="menu" hidden>
+  <div class="m-card" role="dialog" aria-label="Menu">
+    <p class="m-h">Travel</p>
+    <div id="mRealms"></div>
+    <p class="m-h">Here</p>
+    <button type="button" id="mStill">Still <em>stop time, let the light settle</em></button>
+    <button type="button" id="mReplay">Begin again <em>the voice and the first light</em></button>
+    <div class="m-row">
+      <button type="button" id="mSound">Sound <em>on</em></button>
+      <button type="button" id="mWords">Words <em>on</em></button>
+      <button type="button" id="mFull">Full screen</button>
+    </div>
+    <div class="m-keys" id="mKeys"></div>
+    <button type="button" id="mClose" class="m-close" aria-label="Close"></button>
+  </div>
+</div>
+
+<div id="still" hidden><span>still</span> <em>the light is settling</em></div>

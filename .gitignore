@@ -158,3 +158,10 @@ vite.config.ts.timestamp-*
 
 # Python bytecode
 __pycache__/
+node_modules/
+anima/dist-*/
+anima/.build/
+anima/qa/shots/
+anima/qa/blind/
+anima/qa/reference/
+anima/dist/
