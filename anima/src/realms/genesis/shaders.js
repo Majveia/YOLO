@@ -15,10 +15,15 @@ uniform vec2 uTexel;
 in vec2 vUv;
 layout(location = 0) out vec4 oColor;
 void main() {
-  vec2 o = uTexel * 0.75;
-  vec3 c = texture(tSky, vUv).rgb * 0.4
-         + 0.15 * (texture(tSky, vUv + vec2(o.x, o.y)).rgb + texture(tSky, vUv + vec2(-o.x, o.y)).rgb
-                 + texture(tSky, vUv + vec2(o.x, -o.y)).rgb + texture(tSky, vUv - o).rgb);
+  // cubic B-spline reconstruction in 4 bilinear taps: smooth, no screen-door pattern from the dither
+  vec2 size = 1.0 / uTexel;
+  vec2 p = vUv * size - 0.5, i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
+  vec2 g0 = w0 + w1, g1 = w2 + w3;
+  vec2 u0 = (i - 1.0 + w1 / g0 + 0.5) * uTexel, u1 = (i + 1.0 + w3 / g1 + 0.5) * uTexel;
+  vec3 c = g0.y * (g0.x * texture(tSky, u0).rgb + g1.x * texture(tSky, vec2(u1.x, u0.y)).rgb)
+         + g1.y * (g0.x * texture(tSky, vec2(u0.x, u1.y)).rgb + g1.x * texture(tSky, u1).rgb);
   oColor = vec4(c, 1.0);
 }`;
 
@@ -39,27 +44,29 @@ layout(location = 0) out vec4 oColor;
 uniform vec3 uCamPos;
 uniform float uT;
 // plasma
-uniform float uPlasma, uSig, uFreq, uKappa, uPGain, uTemp, uRidge, uFar, uCore, uFireR, uFarGlow, uDepthFade;
+uniform float uPlasma, uSig, uFreq, uKappa, uPGain, uTemp, uRidge, uFar, uCore, uFireR, uFarGlow, uDepthFade, uRush;
 uniform vec3 uE;
 // last-scattering surface
 uniform samplerCube uCMB;
 uniform float uCMBGain, uCMBRed, uCMBSmooth;
-// matter density (Eulerian snapshots, periodic)
-uniform highp sampler3D uSnapA, uSnapB;
-uniform vec4 uW0, uW1;
-uniform float uBias, uSAmp, uRip, uRipGain, uWebG, uWebGain, uVolFar, uL, uGridN, uBreath;
+// matter density: coarse lattice snapshots (every stage) + fine particle snapshots (late stages)
+uniform highp sampler3D uSnapA, uSnapB, uFine;
+uniform vec4 uW0, uW1, uWF;
+uniform float uBias, uSAmp, uRip, uRipGain, uWebG, uWebGain, uVolFar, uL, uGridN, uFineN, uFineMix, uBreath;
 ${COMMON}
 ${HASH}
 ${NOISE}
 ${BLACKBODY}
 
-// a statistically isotropic temperature field → warm gold / rose / cobalt
+// the last-scattering sphere in mother-of-pearl tones: cobalt, lilac, rose, gold, ivory
 vec3 cmbColor(float d) {
-  float x = clamp(d * 0.45, -1.3, 1.3);
-  vec3 cold = vec3(0.28, 0.40, 0.95), mid = vec3(0.90, 0.52, 0.55), warm = vec3(1.00, 0.70, 0.36), hot = vec3(1.00, 0.93, 0.80);
-  vec3 c = x < 0.0 ? mix(mid, cold, smoothstep(0.05, 0.95, -x)) : mix(mid, warm, smoothstep(0.0, 0.65, x));
-  c = mix(c, hot, smoothstep(0.8, 1.3, x));
-  return c * exp(0.75 * x);
+  float t = clamp(d * 0.2 + 0.5, 0.0, 1.0);
+  vec3 c = mix(vec3(0.46, 0.58, 1.0), vec3(0.74, 0.70, 1.0), smoothstep(0.0, 0.34, t));
+  c = mix(c, vec3(1.0, 0.78, 0.82), smoothstep(0.32, 0.52, t));
+  c = mix(c, vec3(1.0, 0.84, 0.60), smoothstep(0.54, 0.76, t));
+  c = mix(c, vec3(1.0, 0.96, 0.90), smoothstep(0.78, 1.0, t));
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.9);
+  return c * (0.3 + 1.1 * pow(t, 1.5));
 }
 
 // self-similar turbulence: octave j has a fixed comoving pattern; as the scale
@@ -84,24 +91,28 @@ float pfield(vec3 w, out float ridge) {
   return s / ws;
 }
 
-vec3 densColor(float lr) { // log density → cobalt / ivory / gold
-  vec3 c = mix(vec3(0.26, 0.40, 1.0), vec3(1.0, 0.90, 0.78), smoothstep(0.2, 1.7, lr));
-  return mix(c, vec3(1.0, 0.68, 0.34), smoothstep(2.0, 3.2, lr));
+// log density → deep cobalt / violet (faint) → gold (threads) → white-hot (nodes)
+vec3 densColor(float lr) {
+  vec3 c = mix(vec3(0.24, 0.38, 1.0), vec3(0.52, 0.36, 1.0), smoothstep(0.9, 1.3, lr));
+  c = mix(c, vec3(1.0, 0.66, 0.30), smoothstep(1.3, 1.9, lr));
+  return mix(c, vec3(1.0, 0.94, 0.86), smoothstep(2.1, 2.9, lr));
 }
 
 float density(vec3 p) {
-  vec3 uvw = (p + 0.5 * uL) / uL + 0.5 / uGridN;
-  return dot(texture(uSnapA, uvw), uW0) + dot(texture(uSnapB, uvw), uW1) + uBias;
+  vec3 uvw = (p + 0.5 * uL) / uL;
+  float lo = dot(texture(uSnapA, uvw + 0.5 / uGridN), uW0) + dot(texture(uSnapB, uvw + 0.5 / uGridN), uW1) + uBias;
+  if (uFineMix < 0.001) return lo;
+  return mix(lo, dot(texture(uFine, uvw + 0.5 / uFineN), uWF), uFineMix);
 }
 
 void main() {
   vec3 rd = normalize(vDir);
-  float jit = ign(gl_FragCoord.xy);
+  float jit = hash12(gl_FragCoord.xy + fract(uT * 0.618) * 113.0);   // white-noise dither (no pattern)
   vec3 col = vec3(0.0);
   float tr = 1.0;
 
   if (uPlasma > 0.001) {
-    const int STEPS = 26;
+    const int STEPS = 48;
     float ds = uFar / float(STEPS);
     float s = ds * (0.2 + 0.8 * jit);
     vec3 dirE = normalize(uE - uCamPos);
@@ -117,9 +128,15 @@ void main() {
         float m = smoothstep(-0.1, 0.7, c);
         float inner = smoothstep(0.6, 1.7, c);
         float k = uKappa * (0.06 + 2.0 * m);
+        vec3 S = blackbody(uTemp * (0.84 + 0.3 * inner)) * (0.04 + 0.7 * m + 2.4 * inner * inner);
+        if (uRush > 0.001) {
+          // the rush: hotter cores, cooler gaps, emission ∝ T⁴
+          float Tl = uTemp * (0.72 + 0.28 * m + 0.25 * inner);
+          float q = Tl / uTemp; q *= q; q *= q;
+          S = mix(S, blackbody(Tl) * q * (0.06 + 0.9 * m), uRush);
+        }
         float a = 1.0 - exp(-k * ds);
-        vec3 S = blackbody(uTemp * (0.84 + 0.3 * inner)) * uPGain * (0.04 + 0.7 * m + 2.4 * inner * inner);
-        S *= exp(-s * uDepthFade);
+        S *= uPGain * exp(-s * uDepthFade);
         col += tr * a * S;
         tr *= 1.0 - a;
         if (tr < 0.01) break;
@@ -141,30 +158,30 @@ void main() {
   }
 
   if (uRip + uWebG > 0.001) {
-    const int VSTEPS = 40;
+    const int VSTEPS = 48;
     float far = uVolFar * 2.2;
-    float ds = far / float(VSTEPS);
-    float s = ds * (0.3 + jit);
     vec3 acc = vec3(0.0);
     for (int i = 0; i < VSTEPS; i++) {
+      float u = (float(i) + jit) / float(VSTEPS);
+      float s = far * u * u, ds = far * 2.0 * u / float(VSTEPS);   // finer steps near the eye
       vec3 p = uCamPos + rd * s;
       float rho = max(density(p), 0.0);
       float fade = exp(-s / uVolFar) * smoothstep(4.0, 40.0, s);
       // the dark ages: tiny overdensities, contrast-normalised so their growth reads
       float dn = (rho - 1.0) / max(uSAmp, 1e-3);
-      vec3 rip = mix(vec3(0.30, 0.38, 0.80), vec3(0.95, 0.66, 0.70), smoothstep(0.6, 2.4, dn)) * pow(max(dn, 0.0), 2.0);
-      // the web: a soft glow around sheets, filaments and nodes
+      vec3 rip = mix(vec3(0.20, 0.32, 1.0), vec3(0.56, 0.52, 1.0), smoothstep(1.2, 2.8, dn)) * pow(max(dn - 0.1, 0.0), 1.6);
+      // the web: luminous gas along sheets, filaments and nodes
       float lr = log(max(rho, 1e-3));
-      vec3 web = densColor(lr) * min(max(rho - 1.25, 0.0), 14.0) * (1.0 + 0.04 * uBreath * sin(uT * 0.7 + lr * 2.0));
-      acc += (uRip * uRipGain * rip + uWebG * uWebGain * web) * fade;
-      s += ds;
+      float e = smoothstep(2.2, 4.2, rho) * min(pow(rho, 1.15), 60.0);
+      vec3 web = densColor(lr) * e * (1.0 + 0.05 * uBreath * sin(uT * 0.7 + lr * 2.0));
+      acc += (uRip * uRipGain * rip + uWebG * uWebGain * web) * fade * ds;
     }
-    col += tr * acc * (ds / 400.0);
+    col += tr * acc / 400.0;
   }
 
   if (uCMBGain > 0.0) {
-    vec2 cm = texture(uCMB, rd).rg;
-    float d = mix(cm.r, cm.g * 1.1, uCMBSmooth);
+    vec2 cm = texture(uCMB, rd).rg;          // r: acoustic (~1°) field, g: large-scale field
+    float d = cm.g + mix(0.18, 0.1, uCMBSmooth) * cm.r;
     vec3 c = cmbColor(d);
     c = mix(c, c * vec3(1.0, 0.42, 0.34) * (0.7 + 0.3 * smoothstep(-1.0, 1.5, d)), uCMBRed);
     col += tr * c * uCMBGain;
@@ -181,21 +198,20 @@ void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix 
 
 export const CMB_FS = /* glsl */ `
 uniform sampler2D uWaves;
-uniform int uN;
+uniform int uN, uNG;
 in vec3 vDir;
 layout(location = 0) out vec4 oColor;
 void main() {
   vec3 n = normalize(vDir);
-  float v = 0.0, vl = 0.0, nl = 0.0;
+  float vg = 0.0, va = 0.0;
   for (int i = 0; i < uN; i++) {
     vec4 w = texelFetch(uWaves, ivec2(i, 0), 0);
     float c = cos(dot(w.xyz, n) + w.w);
-    v += c;
-    if (dot(w.xyz, w.xyz) < 6400.0) { vl += c; nl += 1.0; }
+    if (i < uNG) vg += c; else va += c;
   }
-  v *= sqrt(2.0 / float(uN));
-  vl *= sqrt(2.0 / max(nl, 1.0));
-  oColor = vec4(v, vl, 0.0, 1.0);
+  vg *= sqrt(2.0 / float(uNG));
+  va *= sqrt(2.0 / float(max(uN - uNG, 1)));
+  oColor = vec4(va, vg, 0.0, 1.0);
 }`;
 
 // ── shared Zel'dovich displacement for every Lagrangian tracer ─────────────
@@ -210,51 +226,69 @@ vec3 zelPos(vec3 q, vec3 psi, out float edge) {
   return uWrapC + rel;
 }`;
 
+// ── a soft spotlight on the home node (periodic distance) ──────────────────
+const FOCUS = /* glsl */ `
+uniform vec3 uFocusP;
+uniform float uFocus, uFocusR;
+float focusW(vec3 p) {
+  vec3 r = mod(p - uFocusP + 0.5 * uL, uL) - 0.5 * uL;
+  return mix(1.0, 0.3 + 0.7 * exp(-length(r) / uFocusR), uFocus);
+}`;
+
 // ── the cosmic web: Lagrangian particles, brightness from the Jacobian ─────
 export const WEB_VS = /* glsl */ `
 ${ZEL}
-uniform float uPx, uGain, uRadius, uNearFade, uFar, uT, uBreath, uMaxPx, uRhoPow;
+${FOCUS}
+uniform float uPx, uGain, uNearFade, uFar, uT, uBreath, uZ0, uAmp, uPS, uGridN, uBias;
+uniform highp sampler3D uSnapA, uSnapB;
+uniform vec4 uW0, uW1;
 in vec3 aPsi;
 in vec3 aDiag;
 in vec3 aOff;
 in vec2 aRnd;
 out vec3 vCol;
+// environment density → deep cobalt / violet (faint) → gold (threads) → white-hot (nodes)
+vec3 webColor(float lr) {
+  vec3 c = mix(vec3(0.26, 0.34, 1.0), vec3(0.60, 0.34, 0.98), smoothstep(0.5, 1.1, lr));
+  c = mix(c, vec3(1.0, 0.64, 0.28), smoothstep(1.05, 1.85, lr));
+  return mix(c, vec3(1.0, 0.95, 0.88), smoothstep(2.5, 3.2, lr));
+}
 void main() {
   float edge;
   vec3 wp = zelPos(position, aPsi, edge);
   mat3 Tm = mat3(aDiag.x, aOff.x, aOff.y, aOff.x, aDiag.y, aOff.z, aOff.y, aOff.z, aDiag.z);
   float det = determinant(mat3(1.0) + uS * Tm);
-  float rho = 1.0 / max(abs(det), 0.035);   // stream density: caustics glow
+  float rs = 1.0 / max(abs(det), 0.04);                         // own stream: caustics glow
+  vec3 uvw = (wp + 0.5 * uL) / uL + 0.5 / uGridN;
+  float re = dot(texture(uSnapA, uvw), uW0) + dot(texture(uSnapB, uvw), uW1) + uBias;   // all streams
+  float rv = max(1.0 + (re - 1.0) * uAmp, 0.0);
   vec4 mv = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mv;
   float z = -mv.z, d = length(mv.xyz);
-  float rpx = uRadius * uPx / max(z, 0.05);
-  float px = clamp(rpx, 0.7, uMaxPx);
-  float energy = min(rpx * rpx / (px * px), 1.0);
   float fade = edge * smoothstep(uNearFade * 0.3, uNearFade, d) * exp(-d / uFar);
-  float lr = log(rho);
-  vec3 c = mix(vec3(0.34, 0.48, 1.0), vec3(1.0, 0.92, 0.80), smoothstep(-0.3, 1.3, lr));
-  c = mix(c, vec3(1.0, 0.72, 0.40), smoothstep(1.7, 3.1, lr));
-  float br = pow(rho, uRhoPow) * (0.85 + 0.3 * aRnd.x);
+  float dist = min(uZ0 * uZ0 / max(z * z, 1e-3), 1.0);         // a point source: flux ∝ 1/z² (capped near)
+  float br = pow(rv, 0.8) * pow(rs, 0.25) * smoothstep(0.8, 2.4, rv) * (0.8 + 0.4 * aRnd.x);
   br *= 1.0 + uBreath * 0.08 * sin(uT * 0.9 + aRnd.x * 6.2831);
-  vCol = c * br * uGain * energy * fade;
-  gl_PointSize = px * 3.0;
-  if (fade * energy * uGain < 0.002 || z < 0.05) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vCol = webColor(log(max(rv, 1e-3))) * br * uGain * fade * dist * focusW(wp);
+  gl_PointSize = uPS;
+  if (vCol.r + vCol.g + vCol.b < 2e-4 || z < 0.05) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const WEB_FS = /* glsl */ `
+uniform float uSigPx, uPS;
 in vec3 vCol;
 layout(location = 0) out vec4 oColor;
 void main() {
-  vec2 q = gl_PointCoord * 2.0 - 1.0;
-  float a = exp(-dot(q, q) * 3.2);
-  if (a < 0.03) discard;
-  oColor = vec4(vCol * a, 1.0);
+  // a sub-pixel gaussian splat with its energy conserved: density makes the light, not dot size
+  vec2 q = (gl_PointCoord - 0.5) * uPS;
+  float s2 = uSigPx * uSigPx;
+  oColor = vec4(vCol * exp(-dot(q, q) / (2.0 * s2)) / (6.2831853 * s2), 1.0);
 }`;
 
 // ── the first stars: hot, blue-white sparks igniting densest-first ─────────
 export const STAR_VS = /* glsl */ `
 ${ZEL}
+${FOCUS}
 ${BLACKBODY}
 uniform float uPx, uGain, uNearFade, uFar, uT, uSteady;
 in vec3 aPsi;
@@ -269,12 +303,12 @@ void main() {
   float d = length(mv.xyz);
   float dt = uT - aIgn.x;
   float on = smoothstep(0.0, 0.06, dt);
-  float flare = on * (0.55 + 5.5 * exp(-max(dt - 0.06, 0.0) / 0.32));
-  flare = mix(flare, 0.55 + 0.2 * sin(uT * 2.1 + aIgn.y * 40.0), uSteady);
+  float flare = on * (0.3 + 5.5 * exp(-max(dt - 0.06, 0.0) / 0.32));
+  flare = mix(flare, 0.3 + 0.1 * sin(uT * 2.1 + aIgn.y * 40.0), uSteady);
   float fade = edge * smoothstep(uNearFade * 0.3, uNearFade, d) * exp(-d / uFar);
   float T = mix(14000.0, 34000.0, aIgn.y);
-  vCol = blackbody(T) * flare * uGain * fade * (180.0 / max(d, 60.0));
-  vPx = clamp(1.4 + flare * 1.2, 1.2, 7.0);
+  vCol = blackbody(T) * flare * uGain * fade * (180.0 / max(d, 60.0)) * focusW(wp);
+  vPx = clamp(1.0 + flare * 1.1, 1.0, 6.0);
   gl_PointSize = vPx * 4.0;
   if (vCol.b < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -295,6 +329,7 @@ void main() {
 // ── galaxies: tiny spirals (oriented discs) and ellipticals (billboards) ───
 export const GAL_VS = /* glsl */ `
 ${ZEL}
+${FOCUS}
 uniform float uPx, uGain, uNearFade, uFar, uT, uFormBase;
 in vec3 iQ;
 in vec3 iPsi;
@@ -330,7 +365,7 @@ void main() {
   float d = length(mc.xyz);
   float fade = edge * smoothstep(uNearFade * 0.25, uNearFade, d) * exp(-d / uFar);
   vUv = position.xy; vP = iP; vC = iC; vForm = form;
-  vI = uGain * inten * fade * smoothstep(0.0, 0.25, form);
+  vI = uGain * inten * fade * smoothstep(0.0, 0.25, form) * focusW(c);
   if (vI < 0.0005 || -mc.z < 0.05) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
@@ -425,36 +460,65 @@ void main() {
 
 // ── photons: random walks in the fire, then free streaming (decoupling) ────
 export const PHOTON_VS = /* glsl */ `
-uniform float uT, uV, uVF, uTrail, uTrailF, uKap;
-in float aS;
-in vec4 aPh; // t0, tFree, sScatter, random
+uniform float uT, uV, uVF, uTrail, uTrailF, uKap, uHalfW;
+uniform vec2 uRes;
+in vec3 aB;       // segment end (position = segment start)
+in vec2 aSeg;     // arc length at start, end
+in vec2 aCorner;  // side (−1, +1), end (0 start, 1 end)
+in vec4 aPh;      // t0, tFree, sScatter, random
 out float vS;
 out float vHead;
 out float vTrail;
 out float vFog;
+out float vXw;
+out float vW;
 void main() {
-  float head = uT < aPh.y ? (uT - aPh.x) * uV : aPh.z + (uT - aPh.y) * uVF;
+  // a camera-facing ribbon of constant pixel width, clipped at the near plane
+  vec4 va = viewMatrix * vec4(position, 1.0), vb = viewMatrix * vec4(aB, 1.0);
+  float sa = aSeg.x, sb = aSeg.y;
+  const float zn = -0.06;
+  if (va.z > zn && vb.z > zn) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (va.z > zn) { float f = (zn - va.z) / (vb.z - va.z); va = mix(va, vb, f); sa = mix(sa, sb, f); }
+  if (vb.z > zn) { float f = (zn - vb.z) / (va.z - vb.z); vb = mix(vb, va, f); sb = mix(sb, sa, f); }
+  vec4 ca = projectionMatrix * va, cb = projectionMatrix * vb;
+  vec2 pa = ca.xy / ca.w * 0.5 * uRes, pb = cb.xy / cb.w * 0.5 * uRes;
+  vec2 dir = pb - pa;
+  float len = length(dir);
+  dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
+  vec2 nrm = vec2(-dir.y, dir.x);
+  bool atB = aCorner.y > 0.5;
+  vec4 c = atB ? cb : ca;
+  vec2 off = nrm * aCorner.x * uHalfW + dir * (atB ? uHalfW : -uHalfW);
+  c.xy += off * 2.0 / uRes * c.w;
+  gl_Position = c;
+  float d = length((atB ? vb : va).xyz);
+  float flick = 0.8 + 0.2 * sin(uT * 21.0 + aPh.w * 71.0) * sin(uT * 13.0 + aPh.w * 29.0);
+  vFog = exp(-uKap * d) * smoothstep(1.5, 4.0, d) * (0.6 + 0.8 * aPh.w) * flick;
+  vHead = uT < aPh.y ? (uT - aPh.x) * uV : aPh.z + (uT - aPh.y) * uVF;
   vTrail = mix(uTrail, uTrailF, smoothstep(aPh.y, aPh.y + 1.4, uT));
-  vec4 mv = viewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mv;
-  float d = length(mv.xyz);
-  vFog = exp(-uKap * d) * smoothstep(0.5, 2.5, d) * (0.6 + 0.8 * aPh.w);
-  vS = aS; vHead = head;
+  vS = atB ? sb : sa;
+  vXw = aCorner.x * uHalfW * c.w;   // screen-linear across the ribbon
+  vW = c.w;
 }`;
 
 export const PHOTON_FS = /* glsl */ `
 uniform vec3 uCol;
+uniform float uCoreW, uGlowW;
 in float vS;
 in float vHead;
 in float vTrail;
 in float vFog;
+in float vXw;
+in float vW;
 layout(location = 0) out vec4 oColor;
 void main() {
   float b = vHead - vS;
-  if (b < 0.0 || b > vTrail) discard;
-  float x = 1.0 - b / vTrail;
-  float a = x * x + smoothstep(0.9, 1.0, x) * 2.5;
-  oColor = vec4(uCol * a * vFog, 1.0);
+  if (b < -0.04 || b > vTrail) discard;
+  float x = clamp(1.0 - b / vTrail, 0.0, 1.0);
+  float along = x * x * (0.35 + 0.65 * x) + 0.8 * smoothstep(0.9, 1.0, x);   // bright head, fading tail
+  float px = vXw / vW;
+  float across = exp(-px * px / (2.0 * uCoreW * uCoreW)) + 0.35 * exp(-px * px / (2.0 * uGlowW * uGlowW));
+  oColor = vec4(uCol * along * across * vFog, 1.0);
 }`;
 
 // ── glints: the primordial point, the supernova, the hero's core glow ──────
@@ -484,7 +548,7 @@ void main() {
   float rings = uRing * sinc * sinc * smoothstep(2.0, 5.0, r);
   float spike = uSpike * (exp(-abs(vPx.y) / 0.65) * exp(-abs(vPx.x) / (uSizePx * 0.2))
               + 0.35 * exp(-abs(vPx.x) / 0.65) * exp(-abs(vPx.y) / (uSizePx * 0.12)));
-  float edge = smoothstep(1.0, 0.8, max(abs(vPx.x), abs(vPx.y)) / uSizePx);
+  float edge = smoothstep(1.0, 0.6, length(vPx) / uSizePx);   // radial: no square edge on screen
   vec3 col = uColCore * core + uColHalo * (halo + rings) + uColSpike * spike;
   oColor = vec4(col * edge, 1.0);
 }`;

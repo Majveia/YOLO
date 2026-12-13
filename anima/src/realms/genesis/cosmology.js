@@ -269,3 +269,52 @@ export function buildWeb(opts = {}) {
 }
 
 function now() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+
+// ── fine density snapshots for the web's gas glow: CIC of the jittered render
+//    particles on an M³ grid at a few late growth stages (x = q + s·ψ), one
+//    binomial blur (σ ≈ 1 cell), ρ/ρ̄ packed into RGBA half floats
+export function fineSnapshots(W, M = 128, snaps = [0.6, 0.75, 0.88, 1.0]) {
+  const { aQ, aPsi, count, L } = W;
+  const M3 = M * M * M, sc = M / L, half = L / 2, M2 = M * M;
+  const g = new Float32Array(M3), u32 = new Uint32Array(g.buffer);
+  const out = new Uint16Array(M3 * 4);
+  const norm = M3 / count;
+  for (let k = 0; k < snaps.length; k++) {
+    const s = snaps[k];
+    g.fill(0);
+    for (let p3 = 0; p3 < count * 3; p3 += 3) {
+      const ex = (aQ[p3] + s * aPsi[p3] + half) * sc, ey = (aQ[p3 + 1] + s * aPsi[p3 + 1] + half) * sc, ez = (aQ[p3 + 2] + s * aPsi[p3 + 2] + half) * sc;
+      const gx = Math.floor(ex), gy = Math.floor(ey), gz = Math.floor(ez);
+      const fx = ex - gx, fy = ey - gy, fz = ez - gz;
+      const x0 = ((gx % M) + M) % M, y0 = ((gy % M) + M) % M, z0 = ((gz % M) + M) % M;
+      const x1 = x0 + 1 === M ? 0 : x0 + 1, y1 = (y0 + 1 === M ? 0 : y0 + 1) * M, z1 = (z0 + 1 === M ? 0 : z0 + 1) * M2;
+      const yy0 = y0 * M, zz0 = z0 * M2;
+      const gx0 = 1 - fx, gy0 = 1 - fy, gz0 = 1 - fz;
+      g[zz0 + yy0 + x0] += gx0 * gy0 * gz0; g[zz0 + yy0 + x1] += fx * gy0 * gz0;
+      g[zz0 + y1 + x0] += gx0 * fy * gz0; g[zz0 + y1 + x1] += fx * fy * gz0;
+      g[z1 + yy0 + x0] += gx0 * gy0 * fz; g[z1 + yy0 + x1] += fx * gy0 * fz;
+      g[z1 + y1 + x0] += gx0 * fy * fz; g[z1 + y1 + x1] += fx * fy * fz;
+    }
+    blurBinomial(g, M);
+    for (let i = 0; i < M3; i++) {
+      g[i] *= norm;
+      const b = u32[i], e = ((b >>> 23) & 0xff) - 112;
+      out[i * 4 + k] = e <= 0 ? 0 : e >= 31 ? 0x7bff : (e << 10) | ((b >>> 13) & 0x3ff);
+    }
+  }
+  return out;
+}
+
+// periodic 5-tap binomial blur [1 4 6 4 1]/16 along each axis (σ = 1 cell)
+function blurBinomial(f, M) {
+  const line = new Float32Array(M + 4), M2 = M * M;
+  for (let axis = 0; axis < 3; axis++) {
+    const stride = axis === 0 ? 1 : axis === 1 ? M : M2;
+    for (let a = 0; a < M; a++) for (let b = 0; b < M; b++) {
+      const base = axis === 0 ? (a * M + b) * M : axis === 1 ? a * M2 + b : a * M + b;
+      for (let i = 0; i < M; i++) line[i + 2] = f[base + i * stride];
+      line[0] = line[M]; line[1] = line[M + 1]; line[M + 2] = line[2]; line[M + 3] = line[3];
+      for (let i = 0; i < M; i++) f[base + i * stride] = (line[i] + line[i + 4] + 4 * (line[i + 1] + line[i + 3]) + 6 * line[i + 2]) * 0.0625;
+    }
+  }
+}

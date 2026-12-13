@@ -45,7 +45,9 @@ void main() {
   float head = smoothstep(0.0, 0.05 * uScale, aInfo.z);
   // what streams past the camera dissolves first (scaled by how far the camera sits from the ship)
   float dShip = length(cameraPosition - uShip);
-  float near = smoothstep(0.55 * dShip, 0.97 * dShip, dist);
+  // only the first quarter of the way back toward the lens may glow: nearer than that, perspective flings
+  // a straight wake to the frame's edge like a kite string (arcs that swing wide of the lens stay far, and sing)
+  float near = smoothstep(0.72 * dShip, 1.0 * dShip, dist);
   // a ribbon seen end-on (streaming straight at the lens) projects to a long hard line: let it whisper,
   // and let the arcs carved by a turn sing
   float axial = mix(0.3, 1.0, smoothstep(0.15, 0.55, sl));

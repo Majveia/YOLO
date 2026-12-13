@@ -123,14 +123,14 @@ void main() {
   vec3 qd = normalize(uInvTilt * (q - vC));
   float cs = cloudDen(qd);
   float shade = (1.0 - 0.72 * cs) * sphShadow(vWP, L, uOcc[0]);
-  shade *= mix(1.0, 0.0, smoothstep(0.0, -0.05, mu));
   // lighting
-  float dif = max(dot(Nb, L), 0.0);
+  float tsm = smoothstep(-0.08, 0.18, mu);
+  float dif = max(dot(Nb, L), 0.0) * tsm;
   vec3 Hh = normalize(L + V);
   float F = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0);
   float nh = max(dot(Nw, Hh), 0.0);
   float spec = pow(nh, 1600.0) * (1600.0 + 8.0) / (8.0 * PI) * 0.55 + pow(nh, 160.0) * 0.12;
-  float difO = max(dot(N, L), 0.0);
+  float difO = max(dot(N, L), 0.0) * tsm;
   vec3 oceanC = sea * difO * E * 1.0 + spec * (0.04 + 0.6 * F) * E * 7.0 * (1.0 - ice) * sphShadow(vWP, L, uOcc[0]) + F * vec3(0.05, 0.12, 0.28) * E * 0.35 * smoothstep(-0.1, 0.5, mu);
   float river = (1.0 - smoothstep(0.0, 0.012, abs(noise(n * 26.0 + 3.0) - 0.5))) * smoothstep(0.012, 0.05, mnt) * step(0.28, moist) * (1.0 - snow);
   col = mix(col, vec3(0.015, 0.06, 0.09), river * 0.85);
@@ -140,13 +140,11 @@ void main() {
   vec3 rad = mix(oceanC, landC, land);
   rad = mix(rad, mix(iceC, landC, land * 0.0) * 0.9 + 0.0, ice);
   rad *= shade;
-  float band = smoothstep(-0.12, 0.0, mu) * (1.0 - smoothstep(0.0, 0.22, mu));
-  rad += vec3(1.0, 0.36, 0.1) * E * 0.16 * band * (0.25 + 0.75 * land) * (1.0 - ice * 0.3) * shade;
   // night side: city lights along coasts and rivers
-  float nightF = 1.0 - smoothstep(-0.06, 0.16, mu);
+  float nightF = 1.0 - smoothstep(-0.08, 0.18, mu);
   if (nightF > 0.01 && land > 0.01) {
     float coast = 1.0 - smoothstep(0.015, 0.2, h - SEA);
-    float pop = smoothstep(0.5, 0.74, fbm3(n * 4.0 + vec3(8.0, 2.0, 6.0)) + 0.18 * coast);
+    float pop = smoothstep(0.62, 0.8, fbm3(n * 4.0 + vec3(8.0, 2.0, 6.0)) + 0.18 * coast);
     pop *= smoothstep(0.30, 0.5, moist) * (1.0 - smoothstep(0.05, 0.0, temp + 0.1)) * (1.0 - ice);
     float l1 = 1.0 - smoothstep(0.0, 0.035, abs(noise(n * 30.0) - 0.5));
     float l2 = 1.0 - smoothstep(0.0, 0.03, abs(noise(n * 62.0 + 5.0) - 0.5));
@@ -154,10 +152,10 @@ void main() {
     vec3 cc = floor(n * 210.0); vec3 cf = fract(n * 210.0);
     float dots = smoothstep(0.34, 0.0, length(cf - hash33(cc))) * step(0.42, hash13(cc + 7.0)) * pop;
     float glow = pop * pop * (0.25 + 0.75 * noise(n * 18.0));
-    float lights = (0.9 * net * pop + 0.9 * dots + 0.3 * glow);
+    float lights = (0.6 * net * pop + 0.8 * dots + 0.1 * glow);
     lights *= 1.0 - 0.9 * smoothstep(0.1, 0.5, cloudDen(rotY(n, uSpin)));
     vec3 cityCol = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.8, 0.5), noise(n * 40.0));
-    rad += cityCol * lights * 2.3 * nightF * land;
+    rad += cityCol * lights * 1.7 * nightF * land;
   }
   oColor = vec4(rad, 1.0);
 }`;
@@ -175,10 +173,10 @@ void main() {
   float dl = cloudDen(normalize(c + Lt * 0.025));
   float self = clamp(1.0 - (dl - d) * 2.2, 0.35, 1.0);
   float lit = smoothstep(-0.12, 0.6, mu);
-  vec3 col = vec3(0.93, 0.95, 1.0) * E * (0.06 + 0.94 * max(mu, 0.0)) * self;
-  col *= mix(vec3(1.0, 0.55, 0.32), vec3(1.0), smoothstep(0.0, 0.35, mu));
+  vec3 col = vec3(0.93, 0.95, 1.0) * E * (0.94 * max(mu, 0.0)) * self;
+  col *= mix(vec3(1.0, 0.5, 0.28), vec3(1.0), smoothstep(0.02, 0.4, mu)) * smoothstep(-0.08, 0.18, mu);
   col *= 0.5 + 0.5 * smoothstep(0.0, 0.5, d);
-  oColor = vec4(col * step(-0.2, mu), d * 0.88 * smoothstep(-0.18, 0.0, mu + 0.12) + d * 0.4 * (1.0 - lit));
+  oColor = vec4(col, d * 0.9);
 }`;
 
 // ───────────────────────────── atmosphere (single scattering) ─────────────────────────────
@@ -414,7 +412,7 @@ void main() {
   vec3 alb = mix(vec3(0.62, 0.5, 0.36), vec3(0.88, 0.8, 0.66), smoothstep(0.2, 0.8, cv));
   alb = mix(alb, vec3(0.55, 0.43, 0.32), smoothstep(0.0, 0.25, 0.25 - x));
   float refl = same ? (0.22 + 0.7 * mu) : 0.0;
-  float trans = (same ? 0.04 : 1.4) * (hg(cs, 0.65) * 9.0 + 0.25) * (1.0 - exp(-tau * 0.8)) * exp(-tau * 0.35) * (same ? 1.0 : 1.2);
+  float trans = (same ? 0.04 : 3.2) * (hg(cs, 0.65) * 9.0 + 0.25) * (1.0 - exp(-tau * 0.8)) * exp(-tau * 0.35) * (same ? 1.0 : 1.2);
   vec3 rad = alb * E * (refl * a + trans);
   // planet shadow + moons
   float sh = sphShadow(vWP, L, vec4(vC, uR * 0.995));
@@ -491,15 +489,17 @@ void main() {
   umb = max(max(spot(n, C0, 0.035, jn), spot(n, C1, 0.02, jn)), max(max(spot(n, C2, 0.03, jn), spot(n, C3, 0.03, jn)), spot(n, C4, 0.018, jn)));
   pen *= 0.65 + 0.35 * noise(n * 220.0);
   float fac = smoothstep(0.62, 0.9, fbm3(n * 4.0 + 8.0)) * (1.0 - mu);
-  float limbI = 0.1 + 0.9 * pow(mu, 1.15);
-  float T = mix(4600.0, 6500.0, clamp(gran, 0.0, 1.0)) * (0.6 + 0.4 * pow(mu, 0.5));
+  float om = 1.0 - mu;
+  float limbI = 1.0 - 0.6 * om - 0.2 * om * om;
+  float gm = mix(0.84, 1.16, clamp(gran, 0.0, 1.0));
+  float T = mix(4400.0, 5800.0, pow(mu, 0.7)) + 260.0 * (clamp(gran, 0.0, 1.0) - 0.5);
   T = mix(T, 3700.0, pen * 0.7);
   vec3 col = blackbody(T);
-  float I = gran * limbI * (1.0 - 0.62 * pen - 0.35 * umb) + 0.25 * fac;
+  float I = gm * limbI * (1.0 - 0.62 * pen - 0.35 * umb) + 0.12 * fac;
   vec3 fd = normalize(vec3(0.5, 0.35, -0.8));
   float fl = exp(-pow(acos(clamp(dot(n, fd), -1.0, 1.0)) / 0.06, 2.0)) * (0.5 + 0.5 * sin(uTime * 0.35));
   I += fl * 0.8;
-  oColor = vec4(col * I * 34.0, 1.0);
+  oColor = vec4(col * I * 4.2, 1.0);
 }`;
 
 export const VS_BILL = /* glsl */ `
@@ -516,7 +516,7 @@ export const FS_CORONA = /* glsl */ `precision highp float; layout(location = 0)
 ${HASH}
 ${NOISE}
 ${BLACKBODY}
-uniform float uTime, uSizeR;
+uniform float uTime, uSizeR, uGl;
 void main() {
   float rho = length(vP);
   float r = rho * uSizeR;
@@ -532,7 +532,7 @@ void main() {
     col = blackbody(6200.0) * I * 1.6;
     float spic = fbm3(vec3(a * 12.0, uTime * 0.15, 2.0));
     float chr = exp(-x * 110.0) * (0.5 + 0.9 * spic) + 0.35 * exp(-x * 28.0) * spic * spic;
-    col += vec3(1.0, 0.28, 0.22) * chr * 2.8 * step(0.0, x);
+    col += vec3(1.0, 0.28, 0.22) * chr * 4.5 * step(0.0, x);
   }
   // smooth glare with a few elegant diffraction rays
   float ray = pow(abs(cos(3.0 * a + 0.5)), 90.0) * 0.5 + pow(abs(cos(2.0 * a + 1.1)), 220.0) * 0.25;
@@ -552,7 +552,7 @@ void main() {
   float ends = smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
   float I = f * (0.2 + 1.0 * flow * flow) * (0.5 + 0.7 * fil) * ends;
   vec3 c = mix(vec3(1.0, 0.18, 0.1), vec3(1.0, 0.5, 0.3), f * f);
-  oColor = vec4(c * I * 1.5, 1.0);
+  oColor = vec4(c * I * 3.0, 1.0);
 }`;
 export const VS_PROM = /* glsl */ `
 out vec2 vUv; out vec3 vNn; out vec3 vV; out float vK;
@@ -633,7 +633,7 @@ void main() {
   vec3 col = base * (0.55 + 0.9 * hh) * (0.8 + 0.4 * noise(vLoc * 3.0 + 9.0));
   float mu = dot(N, L);
   float dif = pow(max(mu, 0.0), 1.15);
-  oColor = vec4(col * dif * E * 1.6 + col * E * 0.004, 1.0);
+  oColor = vec4(col * dif * E * 3.2 + col * E * 0.006, 1.0);
 }`;
 
 // ───────────────────────────── luminous traffic around the living world ─────────────────────────────

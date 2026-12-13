@@ -25,7 +25,7 @@ uniform float uTime;
 uniform vec2 uResolution;
 uniform vec3 uColOld, uColYoung, uColHii;
 uniform vec2 uNear, uStep;
-uniform float uPixAng, uSkyGain, uDC, uDustNoise, uNearG;
+uniform float uPixAng, uSkyGain, uDC, uDustNoise, uNearG, uNearKeep, uCloud;
 uniform vec3 uGc[NG];
 uniform mat3 uGm[NG];
 uniform vec3 uGa[NG];
@@ -60,7 +60,7 @@ vec3 gCum(float t) {
 }
 // bulge light within uNearG of the camera is mostly resolved into the particles: keep 15 %
 vec3 G0, GD;
-vec3 gEff(float t) { return t < uNearG ? 0.15 * gCum(t) + 0.85 * G0 : gCum(t) - 0.85 * (GD - G0); }
+vec3 gEff(float t) { return t < uNearG ? uNearKeep * gCum(t) + (1.0 - uNearKeep) * G0 : gCum(t) - (1.0 - uNearKeep) * (GD - G0); }
 vec3 gTot() {
   vec3 s = vec3(0.0);
   for (int i = 0; i < NG; i++) s += uGa[i] * gK[i];
@@ -159,6 +159,7 @@ void main() {
       vec2 pq = rot2(vec2(pm.x, -pm.z), -uPat);
       float dn0 = noise(vec3(pq.x, pm.y * 2.0, pq.y) * 0.085) * 0.65 + noise(vec3(pq.x, pm.y * 3.0, pq.y) * 0.31) * 0.35;
       float dn = mix(1.0, 0.15 + 2.2 * dn0 * dn0, uDustNoise);
+      if (uCloud > 0.0) { float cn = noise(vec3(pq.x, pm.y * 3.0, pq.y) * 0.035) * 0.6 + noise(vec3(pq.x, pm.y * 4.0, pq.y) * 0.12) * 0.4; E *= mix(1.0, 0.2 + 2.6 * cn * cn, uCloud); }
       vec3 tau = uKappa * M.a * iD * dn * uRedden;
       vec3 Ts = exp(-tau);
       vec3 fs = mix((1.0 - Ts) / max(tau, vec3(1e-3)), 1.0 - 0.5 * tau, lessThan(tau, vec3(1e-3)));
@@ -167,7 +168,7 @@ void main() {
       if (t >= t1 - 1e-3 || max(T.r, max(T.g, T.b)) < 0.003) break;
     }
   }
-  L += T * (gTot() - 0.85 * (GD - G0) - Bp);
+  L += T * (gTot() - (1.0 - uNearKeep) * (GD - G0) - Bp);
   L += T * sky(rd, uPixAng * 1.27) * uSkyGain;
   oColor = vec4(L, 1.0);
 }`;
@@ -178,7 +179,7 @@ export class GalaxyVolume extends FullscreenSky {
       uMap: U.uMap, uExt: U.uExt, uPat: U.uPat, uTexel: U.uTexel, uKappa: U.uKappa, uRedden: U.uRedden,
       uColOld: { value: new THREE.Vector3() }, uColYoung: { value: new THREE.Vector3() }, uColHii: { value: new THREE.Vector3() },
       uNear: { value: new THREE.Vector2(6, 60) }, uStep: { value: new THREE.Vector2(2.0, 0.06) },
-      uPixAng: { value: 0.001 }, uSkyGain: { value: 1 }, uDC: { value: 0.125 }, uDustNoise: { value: 1 }, uNearG: { value: 30 },
+      uPixAng: { value: 0.001 }, uSkyGain: { value: 1 }, uDC: { value: 0.125 }, uDustNoise: { value: 1 }, uNearG: { value: 30 }, uNearKeep: { value: 0.15 }, uCloud: { value: 0 },
       uGc: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },
       uGm: { value: Array.from({ length: NG }, () => new THREE.Matrix3()) },
       uGa: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },

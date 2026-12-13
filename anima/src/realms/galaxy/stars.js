@@ -26,7 +26,7 @@ vec3 clusterPos(float rc, float psi, float k, float cid, vec3 off, out float age
   float rcn = rc + (hh.x - 0.5) * 50.0;
   float tb = (n - psi) * P;
   float r = max(rcn + off.x, 5.0);
-  float phib = armAngle(rcn, k) + (-0.055 + 0.05 * (hh.y - 0.5)) * 3.14159265 + off.y / r + OMP * tb;
+  float phib = armAngle(rcn, k) + (-0.05 + 0.1 * (hh.y - 0.5)) * 3.14159265 + off.y / r + OMP * tb;
   float phi = phib + omegaR(r) * age * P;
   float y = off.z * (1.0 + 0.8 * age) + (hh.z - 0.5) * 3.0;
   return vec3(r * cos(phi), y, -r * sin(phi));
@@ -144,7 +144,7 @@ void main() {
   float d2 = dot(mv.xyz, mv.xyz), d = sqrt(d2);
   float E = I * uGain * uBright * uPPR * uPPR / (d2 + uSoft) * mix(uFarW, 1.0, smoothstep(uFar1, uFar0, d)) * smoothstep(uNF.x, uNF.y, d) * uDim;
   if (uClear > 0.01) E *= smoothstep(0.55 * uClear, uClear, length(wp));
-  float sig = uSig0 * (1.0 + 0.16 * log2(1.0 + E / uE0));
+  float sig = uSig0 * (1.0 + 0.11 * log2(1.0 + E / uE0));
   float peak = min(E / (6.2832 * sig * sig), 2.0e4);
   if (peak < uCut || mv.z > -0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vCol = vec3(0.0); vSig = 1.0; return; }
   float hs = min(ceil(3.2 * sig) + 0.5, 24.0);
@@ -192,7 +192,7 @@ function starPoints(U, kind, P, B, C, opts = {}) {
 const HII_VS = /* glsl */ `
 uniform float uTime, uPPR, uHii;
 in vec4 iA; in vec4 iB;
-out vec2 vUv; out vec3 vCol; out float vSeed; out float vHot;
+out vec2 vUv; out vec3 vCol; out float vSeed; out float vHot; out float vBig;
 ${HASH}
 ${COMMON}
 ${MODEL_GLSL}
@@ -203,7 +203,7 @@ void main() {
   if (iA.w < 0.5) {
     float age;
     c = clusterPos(iA.x, iA.y, iA.z, iB.w, vec3(0.0), age);
-    env = smoothstep(0.0, 0.02, age) * (1.0 - smoothstep(0.1, 0.34, age));
+    env = smoothstep(0.0, 0.02, age) * (1.0 - smoothstep(0.15, 0.4, age));
     R *= 0.55 + 0.75 * sqrt(clamp(age / 0.34, 0.0, 1.0));
   } else {
     float ang = iA.y + OMP * uTime;
@@ -219,12 +219,12 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(c + (rt * position.x + up * position.y) * R, 1.0);
   if (env * near < 1e-3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vCol = dustTrans(cameraPosition, c) * iB.y * uHii * env * dim * near;
-  vUv = position.xy; vSeed = iB.z; vHot = fract(iB.z * 7.31);
+  vUv = position.xy; vSeed = iB.z; vHot = fract(iB.z * 7.31); vBig = clamp(iB.x / 30.0, 0.0, 1.0);
 }`;
 
 const HII_FS = /* glsl */ `
 precision highp sampler3D;
-in vec2 vUv; in vec3 vCol; in float vSeed; in float vHot;
+in vec2 vUv; in vec3 vCol; in float vSeed; in float vHot; in float vBig;
 layout(location = 0) out vec4 oColor;
 ${NOISE}
 void main() {
@@ -236,10 +236,11 @@ void main() {
   float fil = ridged(np * 1.2 + w);
   float fall = 1.0 - smoothstep(0.0, 1.0, r);
   float body = exp(-r * r * 3.2) * (0.2 + 1.6 * n * n) + fall * fall * fil * fil * 0.5;
-  float core = exp(-r * r * 20.0);
-  vec3 ha = vec3(1.0, 0.24, 0.36);
+  // the ionising cluster: a white-blue core, and in the giants a few bright knots
+  float core = exp(-r * r * 20.0) * (0.35 + 1.3 * vBig) + vBig * smoothstep(0.62, 0.9, noise(np * 2.6 + 11.0)) * exp(-r * r * 4.0) * 1.4;
+  vec3 ha = vec3(1.0, 0.2, 0.4);
   vec3 o3 = vec3(0.45, 0.85, 0.95);
-  vec3 col = ha * body + mix(vec3(0.75, 0.82, 1.0), o3, vHot) * core * 0.35;
+  vec3 col = ha * body + mix(vec3(0.78, 0.86, 1.0), o3, 0.35 * vHot) * core;
   oColor = vec4(vCol * col, 1.0);
 }`;
 
@@ -322,15 +323,15 @@ export function buildStars({ U, hi, sats, complex }) {
     const P = new Float32Array(n * 3), B = new Float32Array(n * 4), C = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       let r;
-      do { r = -G.RD * Math.log(Math.max(1e-9, R() * R())); } while (r > 1460 || (r > 1080 && R() < (r - 1080) / 380));
+      do { r = -G.RD * Math.log(Math.max(1e-9, R() * R())); } while (r > 1460 || (r > 1080 && R() < (r - 1080) / 380) || R() > 0.3 + 0.7 * smooth(0.35 * G.R0, 1.1 * G.R0, r));
       const h = R() < 0.12 ? G.H_THICK : G.H_OLD;
       const y0 = h * Math.atanh(Math.min(0.995, Math.max(-0.995, 2 * R() - 1)));
       P[i * 3] = r; P[i * 3 + 1] = R() * TAU; P[i * 3 + 2] = Math.abs(y0) * 1.3;
-      B[i * 4] = R() * TAU; B[i * 4 + 1] = r * 0.035 * R(); B[i * 4 + 2] = R() * TAU; B[i * 4 + 3] = 0.42 * armEnv(r);
+      B[i * 4] = R() * TAU; B[i * 4 + 1] = r * 0.035 * R(); B[i * 4 + 2] = R() * TAU; B[i * 4 + 3] = 0.66 * armEnv(r);
       const [T, I] = tempLum(R, 'old');
       C[i * 4] = I; C[i * 4 + 1] = T; C[i * 4 + 2] = R();
     }
-    out.disk = add(starPoints(U, 'disk', P, B, C, { bright: 1, far0: 160, far1: 900, farW: 0.12 }));
+    out.disk = add(starPoints(U, 'disk', P, B, C, { bright: 0.75, far0: 160, far1: 900, farW: 0.12 }));
   }
 
   // ── bulge (tilted orbits) + nuclear star cluster
@@ -339,12 +340,12 @@ export function buildStars({ U, hi, sats, complex }) {
     const P = new Float32Array((n + nn) * 3), B = new Float32Array((n + nn) * 4), C = new Float32Array((n + nn) * 4);
     for (let i = 0; i < n + nn; i++) {
       const nsc = i >= n;
-      let r = nsc ? Math.min(28, 0.6 - 4.5 * Math.log(Math.max(1e-6, R()))) : Math.min(300, 4 - 34 * Math.log(Math.max(1e-9, R() * R())));
+      let r = nsc ? Math.min(28, 0.6 - 4.5 * Math.log(Math.max(1e-6, R()))) : Math.min(260, 3 - 26 * Math.log(Math.max(1e-9, R() * R())));
       P[i * 3] = r; P[i * 3 + 1] = R() * TAU;
       P[i * 3 + 2] = nsc ? Math.acos(2 * R() - 1) : gauss(R) * 0.62;
       B[i * 4] = R() * TAU; B[i * 4 + 1] = nsc ? 2.2 + 1.6 * R() : 0.5 + 0.5 * R();
       const [T, I] = nsc && R() < 0.15 ? [9000 + 16000 * R(), 3 + 6 * R()] : tempLum(R, 'bulge');
-      C[i * 4] = nsc ? I * 0.35 : I * 0.7; C[i * 4 + 1] = T; C[i * 4 + 2] = R();
+      C[i * 4] = nsc ? I * 0.35 : I * 0.6; C[i * 4 + 1] = T; C[i * 4 + 2] = R();
     }
     out.bulge = add(starPoints(U, 'orbit', P, B, C, { bright: 0.9, far0: 120, far1: 700, farW: 0.1 }));
   }
@@ -385,9 +386,10 @@ export function buildStars({ U, hi, sats, complex }) {
       }
       if (!assoc && nm >= 9 && R() < 0.8) {
         // heavy-tailed: many faint pink knots, a few giant complexes where the arm is clumpy (no pearl necklace)
-        const hb = Math.pow(R(), 3.5);
+        const sz = Math.min(70, 2.2 * Math.pow(1 - 0.999 * big, -0.65) * (0.75 + 0.5 * R()));
+        const b2 = Math.min(1, sz / 30);
         hiiA.push(rc, psi, k, 0);
-        hiiB.push(2.5 + 18 * Math.pow(big, 0.6) * (0.4 + 0.6 * R()) + 10 * hb, 0.7 + 1.4 * R() + 10 * hb * clump(rc), R() * 100, c);
+        hiiB.push(sz, (0.45 + 0.9 * R()) * (0.5 + 2.6 * b2) * (0.5 + clump(rc)), R() * 100, c);
       }
     }
     out.young = add(starPoints(U, 'young', new Float32Array(PA), new Float32Array(BA), new Float32Array(CA), { bright: 0.3 }));

@@ -51,7 +51,6 @@ uniform float uFpeak;      // normaliser of the temperature profile
 uniform float uDiskGain;   // radiance of the disk at T_peak, g = 1
 uniform float uBeamPow;    // Doppler intensity exponent (4 = bolometric)
 uniform float uStarGain;
-uniform float uBandGain;
 uniform float uTau;        // disk time, in units of GM/c³
 uniform vec3 uGalN;        // galactic plane normal
 uniform vec3 uGalC;        // direction of the galactic centre
@@ -125,27 +124,10 @@ vec3 starLayer(vec3 d, float face, vec2 uv, float N, float seed, float dens, flo
   return res * fade + vec3(1.0, 0.9, 0.8) * meanR * (1.0 - fade);
 }
 
-vec3 galaxyBand(vec3 d, float fp) {
-  float s = dot(d, uGalN);
-  float c = dot(d, uGalC);
-  float core = exp(-s * s * 55.0);
-  float wide = exp(-s * s * 7.0);
-  float bulge = exp(-(1.0 - c) * 5.0) * exp(-s * s * 18.0);
-  int o1 = HQ == 1 ? 4 : 3;
-  float n1 = fbmL(d * 3.2 + 5.0, fp * 3.2, o1);
-  float n2 = fbmL(d * 11.0 + 1.0, fp * 11.0, o1);
-  float clouds = smoothstep(0.32, 0.78, 0.55 * n1 + 0.45 * n2);
-  float lane = exp(-pow((s - 0.015 + (n2 - 0.5) * 0.07) * 24.0, 2.0)) * smoothstep(0.35, 0.65, n1);
-  float I = (core * (0.08 + 1.2 * clouds * clouds) + 0.05 * wide * n1 + 0.7 * bulge * (0.3 + clouds)) * (1.0 - 0.85 * lane);
-  vec3 col = mix(vec3(1.0, 0.93, 0.84), vec3(0.74, 0.84, 1.0), smoothstep(0.4, 0.8, n2) * (1.0 - bulge) * 0.85);
-  return col * I;
-}
-
 vec3 sky(vec3 d, float fp, vec3 jx, vec3 jy, float mu, float pix, float gobs, float pts) {
   float face; vec2 uv;
   cubeUV(d, face, uv);
-  vec3 c = galaxyBand(d, fp) * uBandGain;
-  c += starLayer(d, face, uv, 15.0, 1.0, 0.75, 14.0, 3.0, jx, jy, mu, fp, pix, gobs, pts);
+  vec3 c = starLayer(d, face, uv, 15.0, 1.0, 0.75, 14.0, 3.0, jx, jy, mu, fp, pix, gobs, pts);
   c += starLayer(d, face, uv, 48.0, 2.0, 0.85, 2.2, 3.0, jx, jy, mu, fp, pix, gobs, pts);
   c += starLayer(d, face, uv, 130.0, 3.0, 0.55, 0.7, 2.0, jx, jy, mu, fp, pix, gobs, pts);
   float g2 = gobs * gobs;
@@ -162,12 +144,17 @@ vec4 diskLayer(float th, float lr, float seed, float fr, float ft) {
   float c = cos(th), s = sin(th);
   vec3 qa = vec3(c * 1.5 + lr * 7.0, s * 1.5 + lr * 3.0, lr * 34.0) + o;
   vec3 qb = vec3(c * 2.2 - lr * 5.0, s * 2.2 + lr * 6.5, lr * 88.0) + o.zxy;
+  vec3 qc = vec3(c * 1.1 - lr * 2.6, s * 1.1 + lr * 1.9, lr * 9.0) + o.yzx;
+  float sc = fbmL(qc, max(9.0 * fr, 1.1 * ft), 2);
   float sa = fbmL(qa, max(34.0 * fr, 1.5 * ft), SOCT);
   float sb = fbmL(qb, max(88.0 * fr, 2.2 * ft), SOCT);
   float l1 = nz(vec3(c * 0.4 + o.y, s * 0.4 + 1.7, lr * 7.0));
   float l2 = nz(vec3(c * 0.6 + 6.3, s * 0.6 + o.x, lr * 24.0 + 2.0));
   float bl = nz(vec3(c * 1.1 + 9.0, s * 1.1 + o.z, lr * 2.6));
-  return vec4(0.5 * (sa + sb), l1, l2, bl);
+  // fine filaments, resolved only when the vessel is close to the gas (faded to their mean otherwise)
+  float wf = 1.0 - smoothstep(0.2, 0.55, 240.0 * fr);
+  float sf = wf > 0.0 ? nz(vec3(c * 2.5 + o.z, s * 2.5 - o.y, lr * 240.0)) - 0.5 : 0.0;
+  return vec4(0.3 * sc + 0.35 * (sa + sb) + 0.35 * wf * sf, l1, l2, bl);
 }
 
 // returns emitted radiance (already × alpha), alpha = opacity (solid but for the outer fringe)
@@ -186,26 +173,38 @@ vec3 diskEmit(vec3 p, float r, float g, float fpR, float fpT, out float alpha) {
   vec4 n = 0.5 + (wa * (na - 0.5) + wb * (nb - 0.5)) / sqrt(wa * wa + wb * wb);
   float s = clamp((n.x - 0.5) * 3.4 + 0.5, 0.0, 1.0);
   // thin lanes along the orbit, faded once narrower than the footprint
-  float lane1 = mix(smoothstep(0.012, 0.05, abs(n.y - 0.5)), 0.9, smoothstep(0.06, 0.2, 7.0 * fr));
-  float lane2 = mix(smoothstep(0.01, 0.04, abs(n.z - 0.5)), 0.9, smoothstep(0.06, 0.2, 24.0 * fr));
+  float lane1 = mix(smoothstep(0.012, 0.05, abs(n.y - 0.5)), 0.92, smoothstep(0.03, 0.09, 7.0 * fr));
+  float lane2 = mix(smoothstep(0.01, 0.04, abs(n.z - 0.5)), 0.92, smoothstep(0.03, 0.09, 24.0 * fr));
   float lane = (0.2 + 0.8 * lane1) * (0.62 + 0.38 * lane2);
   float blot = 1.0 + 0.9 * (n.w - 0.5);       // broad variation, about ±12 %, brightness only
   // inner disk: a continuous sheet of streaks; outer disk: fewer, brighter streaks over black
   float outer = smoothstep(9.0, uRout * 0.9, r);
   float sheet = 0.42 + 1.15 * s;
-  float sparse = smoothstep(0.5, 0.92, s);
-  float dens = mix(sheet, 2.3 * sparse * sparse, outer) * lane;
+  float sp = smoothstep(0.45, 0.88, s);
+  float lodS = smoothstep(0.08, 0.3, max(34.0 * fr, 1.5 * ft));
+  float sparse = mix(0.18 + 1.9 * sp * sp, 0.4, lodS);     // filtered → its mean, never a black seam
+  float dens = mix(sheet, sparse, outer) * lane;
   // Novikov–Thorne temperature (normalised to 1 at its peak, r = 49/36 r_isco);
   // the streaks' brightness is read as temperature (I ∝ T⁴): dim gas is redder.
   float x = sqrt(uRin / r);
   float f = pow(r, -0.75) * pow(max(1.0 - x, 0.0), 0.25) / uFpeak;
-  float T = uTpeak * f * pow(clamp(dens, 0.02, 3.0), 0.25);
   float gain = uDiskGain * mix(1.0, 0.6, smoothstep(9.0, 14.0, r));
-  float I = gain * f * f * f * f * pow(g, uBeamPow) * dens * blot;
-  float aIn = smoothstep(uRin, uRin + max(0.5, 1.5 * fpR), r);
-  float aOut = 1.0 - smoothstep(uRout * 0.86 - fpR, uRout, r);
+  float B = gain * f * f * f * f * pow(g, uBeamPow);       // the smooth, beamed disk
+  // local-contrast tone mapping: where the smooth disk is bright enough for the highlight roll-off to
+  // flatten it, the streak contrast is widened in step, so the brightest gas still reads as filaments
+  // (a display choice, like dodge-and-burn; geometry, ordering and the beaming ratio are untouched).
+  // Close to the hole (r_cam < 15M) the near disk fills the view, so its smooth part is also soft-compressed.
+  float kc = smoothstep(0.6, 5.0, B);
+  float Kc = mix(1.8, 60.0, smoothstep(10.0, 15.0, length(uCamPos) / uM));
+  B = B / (1.0 + B / Kc);
+  float T = uTpeak * f * pow(clamp(dens, 0.02, 3.0), 0.25 + 0.1 * kc);
+  float I = B * pow(max(dens * blot, 1e-3), 1.0 + 1.2 * kc);
+  float aIn = smoothstep(uRin, uRin + max(0.1, 1.2 * fpR), r);
+  float aOut = (1.0 - 0.8 * smoothstep(0.7 * uRout, uRout, r)) * (1.0 - smoothstep(0.93 * uRout - fpR, uRout, r));
   alpha = aIn * aOut;
-  return blackbody(T * g) * I * alpha;
+  // emissive chroma: ember → orange → gold, relaxing to the true blackbody (white-gold) where the gas is hottest
+  float Tg = T * g;
+  return pow(blackbody(Tg), vec3(mix(1.8, 1.15, smoothstep(3600.0, 5600.0, Tg)))) * I * alpha;
 }
 
 vec4 F(vec4 s) { return vec4(s.y, -s.x + 3.0 * s.x * s.x, s.w, -s.z + 3.0 * s.z * s.z); }
@@ -251,7 +250,12 @@ void trace(vec3 rd, vec3 e1, float r0, float lapse0, float gobs, float pix,
         float r2 = 1.0 / max(S.z, 1e-4);
         float fpR = abs(r2 - ru);
         if (!(fpR < 60.0)) fpR = 60.0;
-        float fpT = ru * abs(sin(phi)) * dth + 0.02 * fpR;
+        float cp = cos(phi), sp = sin(phi);
+        vec3 vt = (-sp * e1 + cp * e2) * ru - (S.y * ru * ru) * (cp * e1 + sp * e2);
+        float sinc = abs(vt.y) / max(length(vt), 1e-6);
+        float fpG = length(pNew - e1 * r0) * pix / max(sinc, 0.03);
+        fpR = max(fpR, fpG);
+        float fpT = max(ru * abs(sp) * dth, 0.5 * fpG) + 0.02 * fpR;
         float Om = pow(ru, -1.5);
         float g = sqrt(1.0 - 3.0 / ru) / (1.0 + Om * lzO) * gobs;
         float a;
@@ -275,13 +279,12 @@ void trace(vec3 rd, vec3 e1, float r0, float lapse0, float gobs, float pix,
   }
 }
 
-// hue-preserving highlight roll-off (on luminance, knee at 0.8): the blazing side
-// stays white-gold instead of clipping to neutral white in the tonemapper.
+// hue-preserving highlight roll-off on the max channel (knee 1, ceiling 2.6): through
+// ACES the blazing side tops out white-gold (≈ 246/232/205), not neutral white.
 vec3 rolloff(vec3 c) {
-  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  if (y <= 0.8) return c;
-  float y2 = 0.8 + (y - 0.8) / (1.0 + (y - 0.8) / 2.6);
-  return c * (y2 / y);
+  float m = max(c.r, max(c.g, c.b));
+  if (m <= 1.0) return c;
+  return c * ((1.0 + (m - 1.0) / (1.0 + (m - 1.0) / 2.0)) / m);
 }
 
 void main() {
@@ -319,10 +322,10 @@ void main() {
     vec2 tdir = vec2(-rdir.y, rdir.x);
     vec3 acc = col; float wsum = 1.0;
     for (int k = 0; k < NSS; k++) {
-      float t = ((float(k) + 0.5) / float(NSS) * 2.0 - 1.0) * 1.4;
+      float t = ((float(k) + 0.5) / float(NSS) * 2.0 - 1.0) * 1.2;
       float tt = (fract(float(k) * 0.618034 + 0.31) - 0.5) * 1.2;
       vec2 o = rdir * t + tdir * tt;
-      float w = exp(-dot(o, o) / (2.0 * 0.68 * 0.68));
+      float w = exp(-dot(o, o) / (2.0 * 0.58 * 0.58));
       vec3 rd = normalize(vDir + (o.x + jit.x) * dX + (o.y + jit.y) * dY);
       vec3 Ls; float Ts; vec3 Es;
       trace(rd, e1, r0, lapse0, gobs, pix, Ls, Ts, Es);

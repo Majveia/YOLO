@@ -17,7 +17,7 @@ import { makeFragment } from './shader.js';
 
 export const M = 60;                 // realm units per GM/c²
 const RIN = 6, ROUT = 28;            // disk edges in M (ISCO → outer rim)
-const TPEAK = 4300;                  // K at the hottest radius (49/36 r_isco)
+const TPEAK = 3300;                  // K at the hottest radius (49/36 r_isco)
 const SPIN = 6.6;                    // GM/c³ of disk time per second: inner edge turns in ~14 s
 const R_HARD = 3.4 * M, R_SOFT = 5.0 * M;
 
@@ -48,8 +48,8 @@ export default class BlackholeRealm extends Realm {
     this.U = {
       uM: { value: M }, uRin: { value: RIN }, uRout: { value: ROUT },
       uTpeak: { value: TPEAK }, uFpeak: { value: fpeak },
-      uDiskGain: { value: 0.85 }, uBeamPow: { value: 4.0 },
-      uStarGain: { value: 1.0 }, uBandGain: { value: 0.05 }, uTau: { value: 0 },
+      uDiskGain: { value: 0.62 }, uBeamPow: { value: 4.0 },
+      uStarGain: { value: 1.0 }, uTau: { value: 0 },
       uGalN: { value: galN }, uGalC: { value: galC },
     };
     this.sky = new FullscreenSky({
@@ -78,14 +78,14 @@ export default class BlackholeRealm extends Realm {
       { name: 'edgeon', pos: sph(34, 0.6, 38), target: [0, 0.2 * M, 0], fov: 40, t: 60 },
       // the photon ring and inner disk on the approaching limb, close and narrow
       { name: 'ring', pos: sph(13, 8, 12), target: [-2.9 * M, 3.6 * M, 0.6 * M], fov: 26, t: 25 },
-      // far establishing view: the lensed sky, the galactic band bent into an Einstein ring
-      { name: 'establishing', pos: sph(110, 9, 20), target: [9.04 * M, 0.6 * M, -3.29 * M], fov: 25, t: 5 },
+      // far establishing view: the whole system on the left third, the lensed starfield around it
+      { name: 'establishing', pos: sph(110, 9, 20), target: [4.51 * M, 0.5 * M, -1.64 * M], fov: 17, t: 5 },
       // beaming: the approaching side blazes, the receding side sinks into embers
       { name: 'beaming', pos: sph(17, 13, -55), target: sph(3.5, 0, -140), fov: 62, t: 75 },
       // from below the disk
       { name: 'below', pos: sph(28, -13, 165), target: [0, 2.0 * M, 0], fov: 52, t: 33 },
       // the threshold: deep in the well, the shadow fills half the sky
-      { name: 'threshold', pos: sph(9.5, 5, 30), target: sph(2, -1, 0), fov: 78, t: 12 },
+      { name: 'threshold', pos: sph(9.5, 9, 30), target: sph(2, 1.5, 0), fov: 78, t: 12 },
     ];
   }
 
@@ -114,7 +114,7 @@ export default class BlackholeRealm extends Realm {
 
   update(dt, t, ctx) {
     this.U.uTau.value = t * SPIN;
-    this.U.uDiskGain.value = 0.85 * this.fx.disk;
+    this.U.uDiskGain.value = 0.62 * this.fx.disk;
     this.U.uStarGain.value = this.fx.sky;
     // key light: from the approaching (Doppler-brightened) side of the inner disk, as seen from the vessel
     const P = (ctx && ctx.vessel && ctx.vessel.position) || (ctx && ctx.camera && ctx.camera.position);
@@ -133,7 +133,7 @@ export default class BlackholeRealm extends Realm {
     // eye adaptation: deep in the well (r < 13 M) the disk fills the sky, so expose down by up to 0.85 stop
     const cam = ctx && ctx.camera;
     const r = cam ? cam.position.length() / M : 30;
-    const exposure = 0.55 + 0.45 * THREE.MathUtils.smoothstep(r, 8, 13);
-    return { exposure, bloom: 0.11, bloomSpread: 0.85, streak: 0.025, streakThresh: 3.0, ca: 0.18, grain: 0.02, vignette: 0.42, contrast: 1.05, sat: 1.15 };
+    const exposure = 0.5 + 0.5 * THREE.MathUtils.smoothstep(r, 8.5, 14);   // the shader also compresses the near disk inside 15M
+    return { exposure, bloom: 0.12, bloomSpread: 0.9, mist: 0.03, streak: 0.02, streakThresh: 3.0, ca: 0.0, grain: 0.02, vignette: 0.4, contrast: 1.05, sat: 1.12 };
   }
 }

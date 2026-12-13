@@ -105,7 +105,7 @@ export default class SystemRealm extends Realm {
     const sunMesh = new THREE.Mesh(sphere, mat(S.FS_SUN, S.VS_PLANET));
     sunMesh.scale.setScalar(SUN_R); sunG.add(sunMesh); this.sunMesh = sunMesh;
     const quad = new THREE.PlaneGeometry(2, 2);
-    this.coronaMat = mat(S.FS_CORONA, S.VS_BILL, { uSize: { value: SUN_R * 9 }, uSizeR: { value: 9 }, uCenter: { value: new THREE.Vector3() } },
+    this.coronaMat = mat(S.FS_CORONA, S.VS_BILL, { uSize: { value: SUN_R * 9 }, uSizeR: { value: 9 }, uGl: { value: 1 }, uCenter: { value: new THREE.Vector3() } },
       { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const corona = new THREE.Mesh(quad, this.coronaMat); corona.frustumCulled = false; corona.renderOrder = 5; this.scene.add(corona);
     // prominences
@@ -126,7 +126,7 @@ export default class SystemRealm extends Realm {
           const lt = la + 0.03 * Math.sin(u * 5.0 + ph) * Math.sin(Math.PI * u);
           pts.push(new THREE.Vector3(Math.cos(lt) * Math.cos(ang), Math.sin(lt), Math.cos(lt) * Math.sin(ang)).multiplyScalar(r));
         }
-        const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 70, a.tw * (0.18 + 0.2 * rnd()), 5, false);
+        const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 70, a.tw * (0.35 + 0.35 * rnd()), 5, false);
         const pm = mat(S.FS_PROM, S.VS_PROM, { uK: { value: rnd() * 5 } }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
         const m = new THREE.Mesh(tube, pm); m.frustumCulled = false; m.renderOrder = 4; sunG.add(m);
       }
@@ -227,7 +227,7 @@ export default class SystemRealm extends Realm {
       const rg = new THREE.RingGeometry(1.34, 2.46, hi ? 384 : 192, 1); rg.rotateX(-Math.PI / 2);
       const ring = new THREE.Mesh(rg, mat(S.FS_RING, S.VS_PLANET, { uRingN: { value: RING_N.clone() }, uR: { value: R }, uOcc: { value: this.occ.ring } }, { transparent: true, side: THREE.DoubleSide, depthWrite: true }));
       ring.scale.setScalar(R); ring.renderOrder = 2; tilt.add(ring);
-      mkAtmo(R, R + 22, 5.5, [0.012, 0.016, 0.026], 0.012, 0.7, [1, 0.85, 0.65], 0.0, g);
+      mkAtmo(R, R + 40, 9, [0.009, 0.013, 0.024], 0.03, 0.86, [2.2, 1.8, 1.3], 0.0, g);
       this.gMoons = GMOONS.map((m, i) => {
         const occ = arr4(4);
         const me = new THREE.Mesh(planetGeo, mat(S.FS_ROCK, S.VS_PLANET, { uBase: { value: new THREE.Vector3(...m.base) }, uCrater: { value: m.crater }, uHeat: { value: m.heat }, uBump: { value: 5.0 }, uIce: { value: m.ice }, uOcc: { value: occ } }));
@@ -259,7 +259,7 @@ export default class SystemRealm extends Realm {
       for (let i = 0; i < N; i++) {
         let a, ph, y, sz;
         if (i < N - Nsw) { a = 6900 + gauss() * 620; ph = rnd() * 6.2832; y = gauss() * 45; sz = 0.8 + Math.pow(rnd(), 5) * 7 + (rnd() < 0.006 ? 12 : 0); }
-        else { a = 6900 + (rnd() - 0.5) * 500; ph = 1.9 + (rnd() - 0.5) * 0.09; y = (rnd() - 0.5) * 120; sz = 2.5 + Math.pow(rnd(), 2.5) * 14; }
+        else { a = 6900 + (rnd() - 0.5) * 500; ph = 1.9 + (rnd() - 0.5) * 0.09; y = (rnd() - 0.5) * 120; sz = 1.2 + Math.pow(rnd(), 3) * 6; }
         aOrb.set([a, ph, y, sz], i * 4);
         const ax = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
         aTum.set([ax.x, ax.y, ax.z, (rnd() - 0.5) * 0.5], i * 4);
@@ -356,7 +356,7 @@ export default class SystemRealm extends Realm {
       P.push({ name, t: tt, pos: o.pos.toArray(), target: o.target.toArray(), fov: o.fov ?? 50, ...extra, ...(o.extra || {}) });
     };
     // 1. day/night terminator of the living world, city lights, the sun's glint
-    pk('terminator', 40, (t) => {
+    pk('terminator', 20, (t) => {
       const A = this.planetPos('aurelia', t), S = sunDirFrom(A), Pp = new THREE.Vector3().crossVectors(S, Y).normalize();
       const dir = S.clone().multiplyScalar(-0.2).addScaledVector(Pp, 0.97).addScaledVector(Y, 0.1).normalize();
       const pos = A.clone().addScaledVector(dir, 330);
@@ -367,7 +367,7 @@ export default class SystemRealm extends Realm {
       const G = this.planetPos('giant', t), S = sunDirFrom(G), Pp = new THREE.Vector3().crossVectors(S, RING_N).normalize();
       const dir = S.clone().multiplyScalar(-0.93).addScaledVector(Pp, 0.33).addScaledVector(RING_N, 0.16).normalize();
       const pos = G.clone().addScaledVector(dir, 2000);
-      return { pos, target: G.clone().addScaledVector(Pp, 100).addScaledVector(RING_N, -20), fov: 46, extra: { exposure: 0.85 } };
+      return { pos, target: G.clone().addScaledVector(Pp, 100).addScaledVector(RING_N, -20), fov: 46, extra: { exposure: 1.2 } };
     });
     // 3. rings lit by the sun, casting shadow on the planet
     pk('giant_rings', 130, (t) => {
@@ -397,12 +397,7 @@ export default class SystemRealm extends Realm {
       });
     }
     // 5. the star, close
-    pk('sun', 0, (t) => {
-      const lat = 0.17, ang = 0.0;
-      const pt = V(Math.cos(lat) * Math.cos(ang), Math.sin(lat), Math.cos(lat) * Math.sin(ang)).multiplyScalar(SUN_R * 1.12);
-      const tan = V(0, 0.1, -1).normalize();
-      return { pos: pt.clone().addScaledVector(tan, 520).addScaledVector(V(1, 0.1, 0), 150), target: pt.clone().addScaledVector(V(-1, 0, 0), 60), fov: 52, extra: { exposure: 0.45 } };
-    });
+    pk('sun', 0, () => ({ pos: V(345, 560, 1), target: V(345, 57, 0), fov: 50, extra: { exposure: 0.35, up: [0, 0, -1] } }));
     // 6. establishing: the inner system with the sun blazing
     pk('establishing', 120, (t) => {
       const A = this.planetPos('aurelia', t), S = sunDirFrom(A), Pp = new THREE.Vector3().crossVectors(S, Y).normalize();
@@ -416,21 +411,13 @@ export default class SystemRealm extends Realm {
       const radial = c.clone().normalize(), tan = V(-Math.sin(th), 0, Math.cos(th));
       const pos = c.clone().addScaledVector(radial, 60).addScaledVector(Y, 10);
       const f = tan.clone().multiplyScalar(Math.cos(0.62)).addScaledVector(radial, -Math.sin(0.62));
-      return { pos, target: pos.clone().addScaledVector(f, 400).addScaledVector(Y, -8), fov: 58, extra: { exposure: 0.9 } };
+      return { pos, target: pos.clone().addScaledVector(f, 400).addScaledVector(Y, -8), fov: 58, extra: { exposure: 1.3 } };
     });
     // 8. low orbit: the ring station and traffic
     pk('station', 25, (t) => {
-      const A = this.planetPos('aurelia', t), S = sunDirFrom(A);
-      const ringN = V(0.2, 1, -0.14).normalize();
-      const sp = this.stSpin ? 0 : 0;
-      const u = new THREE.Vector3().crossVectors(ringN, S).normalize(); // in-plane, perpendicular to the sun
-      const w = new THREE.Vector3().crossVectors(ringN, u).normalize();
-      const RR = ORB.aurelia.R * 1.3;
-      const base = u.clone().multiplyScalar(0.94).addScaledVector(w, 0.34).normalize();
-      const ringPt = A.clone().addScaledVector(base, RR);
-      const tang = new THREE.Vector3().crossVectors(ringN, base).normalize();
-      const pos = ringPt.clone().addScaledVector(base, 55).addScaledVector(ringN, 18).addScaledVector(tang, -95);
-      return { pos, target: A.clone().addScaledVector(tang, 20).addScaledVector(base, 40).addScaledVector(S, -40).addScaledVector(Y, -18), fov: 48 };
+      const A = this.planetPos('aurelia', t), S = sunDirFrom(A), Pp = new THREE.Vector3().crossVectors(S, Y).normalize();
+      const dir = S.clone().multiplyScalar(0.62).addScaledVector(Pp, 0.78).addScaledVector(Y, 0.1).normalize();
+      return { pos: A.clone().addScaledVector(dir, 400), target: A.clone().addScaledVector(Y, 38).addScaledVector(Pp, 10), fov: 40 };
     });
     this.presets = P;
   }
@@ -475,7 +462,7 @@ export default class SystemRealm extends Realm {
     // sun glare quad scales with distance
     const dS = cam.length();
     const size = Math.max(SUN_R * 9, dS * 0.05);
-    this.coronaMat.uniforms.uSize.value = size; this.coronaMat.uniforms.uSizeR.value = size / SUN_R;
+    this.coronaMat.uniforms.uSize.value = size; this.coronaMat.uniforms.uSizeR.value = size / SUN_R; this.coronaMat.uniforms.uGl.value = Math.min(1, Math.max(0.2, dS / 3500));
     this.comaMat.uniforms.uSize.value = Math.max(110, cam.distanceTo(this.comet) * 0.02);
     // atmosphere shells: be correct from inside as well
     for (const m of this.atmos) {
@@ -491,6 +478,6 @@ export default class SystemRealm extends Realm {
     let exposure = 1.0;
     const pr = ctx && ctx.preset;
     if (pr && pr.exposure) exposure = pr.exposure;
-    return { exposure, bloom: 0.1, streak: 0.07, streakThresh: 2.5, sat: 1.06, contrast: 1.05, vignette: 0.5, ca: 0.2 };
+    return { exposure, bloom: 0.1, streak: 0.03, streakThresh: 2.5, sat: 1.06, contrast: 1.05, vignette: 0.5, ca: 0.2 };
   }
 }
