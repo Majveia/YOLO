@@ -89,7 +89,7 @@ export function hullMaterial(U) {
         g = max(g, aaLine(u, 0.0017) * clamp(smoothstep(-0.012, 0.0, z) + smoothstep(-0.42, -0.39, z) * (1.0 - smoothstep(-0.282, -0.27, z)), 0.0, 1.0));
         float k = clamp(floor((z - 0.045) / 0.072 + 0.5), 0.0, 3.0);
         vec2 lp = vec2(z - (0.045 + 0.072 * k), (chine - u) - 0.012);
-        float ld = min(lancetD(lp, 0.025, 0.007), abs(length(lp - vec2(0.0, 0.024)) - 0.011));
+        float ld = min(lancetD(lp, 0.025, 0.007), length(vec2(lp.x, max(max(-lp.y - 0.007, lp.y - 0.027), 0.0))));   // twin lights under one arch
         g = max(g, aaLine(ld, 0.0014) * top);
         float kd = keel - u;
         g = max(g, aaLine(kd, 0.0015) * bot * smoothstep(-0.4, -0.36, z) * smoothstep(0.036, 0.04, abs(z + 0.14)));
@@ -183,29 +183,35 @@ export function glassMaterial(U) {
         vec3 V = normalize(vViewPosition);
         float nv = abs(dot(normal, V));
         vec3 L = normalize((viewMatrix * vec4(uKeyDir, 0.0)).xyz);
-        vec3 film = thinFilm(vTf * 0.8 + 0.1);
-        film = mix(vec3(dot(film, vec3(0.3333))), film, 0.3) * vec3(1.0, 0.93, 0.82);
+        vec3 film = thinFilm((vTf * 0.8 + 0.1) * (0.72 + 0.28 * nv));   // thinner at grazing: the hue slides as the sail turns
+        film = mix(vec3(1.0, 0.84, 0.6), film, 0.4);      // champagne: the film's hue rides on pale gold, never a candy rainbow
         float fr = pow(1.0 - nv, 3.0);
         float wv = exp(-pow((vR - uWave) / 0.07, 2.0));
+        float pane = 1.0 - vVein;
         vec3 Rv = reflect(-V, normal);
         float lobe = pow(saturate(dot(Rv, L)), 6.0);
-        totalEmissiveRadiance += film * uSheen * (0.04 + 0.28 * fr + 0.12 * wv) * (1.0 - vVein);
-        totalEmissiveRadiance += uKeyCol * film * lobe * 0.05 * (1.0 - vVein);
+        // clear panes: a sheen only towards grazing, and light bleeding in from the gold leading
+        totalEmissiveRadiance += pane * film * uSheen * (0.006 + 0.2 * fr + 0.05 * wv);
+        totalEmissiveRadiance += pane * uKeyCol * film * lobe * 0.05;
+        totalEmissiveRadiance += pane * vec3(1.0, 0.6, 0.26) * uVein * exp(-vDmin / 0.006) * (0.045 + 0.2 * wv);
+        // against the light the panes burn like a rose window
         float behind = step(dot(normal, L), 0.0);
-        float fwd = pow(saturate(dot(-V, L)), 12.0);
-        totalEmissiveRadiance += uKeyCol * mix(vec3(1.0), film, 0.6) * behind * (0.002 + 0.05 * fwd) * (1.0 - vVein);
+        float fwd = pow(saturate(dot(-V, L)), 8.0);
+        vec3 stain = mix(vec3(1.0, 0.4, 0.1), vec3(1.0, 0.76, 0.36), hash12(vec2(vCell, 5.1)));          // amber to gold, pane by pane
+        stain = mix(stain, vec3(0.9, 0.3, 0.24), step(0.84, hash12(vec2(vCell, 7.7))));                // now and then a garnet
+        totalEmissiveRadiance += pane * uKeyCol * stain * behind * (0.002 + 0.1 * fwd);
         totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * vVein * uVein * (0.7 + 2.6 * wv);
       }`,
       lights_physical_fragment: /* glsl */`
         #ifdef USE_IRIDESCENCE
           material.iridescenceThickness = mix(iridescenceThicknessMinimum, iridescenceThicknessMaximum, vTf);
-          material.iridescence = 0.6 * (1.0 - vVein);
+          material.iridescence = 0.5 * (1.0 - vVein);
         #endif`,
     },
     replace: {
       opaque_fragment: /* glsl */`
         float vFres = 0.04 + 0.96 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0);
-        gl_FragColor = vec4(outgoingLight, mix(0.12 + 0.6 * vFres, 1.0, vVein));`,
+        gl_FragColor = vec4(outgoingLight, mix(0.1 + 0.6 * vFres, 1.0, vVein));`,
     },
   });
 }
@@ -214,7 +220,7 @@ export function glassMaterial(U) {
 export function gemMaterial(U) {
   const m = new THREE.MeshPhysicalMaterial({
     color: 0x000000, metalness: 0, roughness: 0.03, ior: 2.1,
-    iridescence: 0.35, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 720,
+    iridescence: 0.12, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 720,
     flatShading: true, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -234,19 +240,19 @@ export function gemMaterial(U) {
         vec3 q = rel - Rr * max(dot(rel, Rr), 0.0);
         float al = dot(q, ax);
         vec3 pe = q - ax * al;
-        float d2 = dot(pe, pe) + al * al * 0.18;          // a seed: drawn out along the keel
-        float hot = exp(-d2 / 1.8e-5);
-        float halo = 1.0 / (1.0 + d2 / 9.0e-5);
-        totalEmissiveRadiance += uCoreCol * uCoreI * (hot * 7.0 + halo * 0.55 + 0.05);
+        float d2 = dot(pe, pe) + al * al * 0.2;           // a seed: drawn out along the keel
+        float hot = exp(-d2 / 7.0e-5);
+        float halo = 1.0 / (1.0 + d2 / 4.0e-4);
+        totalEmissiveRadiance += uCoreCol * uCoreI * (hot * 2.4 + halo * 0.22 + 0.03);
         // flat facets catch a soft studio and the key: each facet one crisp value, so the cut reads
         vec3 Rw = normalize((vec4(reflect(I, normal), 0.0) * viewMatrix).xyz);
         float Fg = 0.17 + 0.83 * pow(1.0 - saturate(dot(normal, -I)), 5.0);
-        vec3 studio = uKeyCol * (pow(saturate(dot(Rw, uKeyDir)), 40.0) * 0.5 + pow(saturate(dot(Rw, uKeyDir)), 5.0) * 0.035)
+        vec3 studio = uKeyCol * (pow(saturate(dot(Rw, uKeyDir)), 40.0) * 0.25 + pow(saturate(dot(Rw, uKeyDir)), 5.0) * 0.035)
                     + vec3(0.3, 0.36, 0.5) * pow(saturate(Rw.y), 2.0) * 0.07;
         totalEmissiveRadiance += studio * Fg * 2.0;
         // fire: the heart's light split by the cut, a different hue per facet
         vec3 fire = thinFilm(dot(normal, vec3(0.31, 0.57, 0.76)) * 3.0 + 0.2);
-        totalEmissiveRadiance += fire * uCoreCol * uCoreI * halo * 0.3;
+        totalEmissiveRadiance += fire * uCoreCol * uCoreI * (hot * 0.5 + halo * 0.04);
       }`,
     },
     replace: {

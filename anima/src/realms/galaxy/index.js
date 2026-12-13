@@ -38,7 +38,8 @@ export default class GalaxyRealm extends Realm {
       uTime: { value: 0 }, uPat: { value: 0 }, uNoise: { value: this.app.noise3D },
       uMap: { value: this.mapRT.texture }, uExt: { value: G.EXT }, uTexel: { value: 2 * G.EXT / mapSize },
       uKappa: { value: 1.0 }, uRedden: { value: new V3(0.74, 1.0, 1.34) },
-      uGain: { value: 3.2 }, uPPR: { value: 800 }, uSig0: { value: 0.8 }, uCut: { value: 0.004 }, uSoft: { value: 0.25 }, uE0: { value: 40 },
+      uGain: { value: 0.6 }, uPPR: { value: 800 }, uSig0: { value: 0.8 }, uCut: { value: 0.004 }, uSoft: { value: 0.25 }, uE0: { value: 40 },
+      uNF: { value: new THREE.Vector2(0.6, 4.0) }, uDim: { value: 1 }, uClear: { value: 0 },
     };
 
     this.volume = new GalaxyVolume({ U, noise: this.app.noise3D, maxSteps: hi ? 64 : 32 });
@@ -119,7 +120,7 @@ export default class GalaxyRealm extends Realm {
     this.keyLight = { dir: new V3(0, 0, 1), color: new THREE.Color(1.0, 0.86, 0.68), intensity: 1.6 };
 
     this.bh = buildBlackHole({ noise: this.app.noise3D });
-    this.bh.userData.U.uGain.value = 4.0;
+    this.bh.userData.U.uGain.value = 42.0;
     this.scene.add(this.bh);
     this.nucFade = 1;
 
@@ -140,15 +141,15 @@ export default class GalaxyRealm extends Realm {
     // 3. edge-on with the dust lane cutting the bulge
     p.push({ name: 'edgeon', pos: A(pol(1550, barAng - 0.8, 58)), target: [0, 8, 0], fov: 40, t: T0 });
     // 4. inside the disk, between the arms, looking toward the core
-    const aIn = armAngle(780, 0) + 0.06 * Math.PI + pat;
+    const aIn = armAngle(780, 0) + 0.27 * Math.PI + pat;
     p.push({ name: 'inside', pos: A(pol(780, aIn, 7)), target: A(pol(0, 0, 50)), fov: 70, t: T0 });
     // 5. skimming an arm: HII regions and blue clusters along its leading edge
-    const c0 = pol(520, armAngle(520, 0) + 0.02 * Math.PI + pat, 24), c1 = this.complexAt(T0);
+    const c0 = pol(455, armAngle(455, 0) + 0.12 * Math.PI + pat, 48), c1 = this.complexAt(T0);
     p.push({ name: 'arm', pos: A(c0), target: A(c1), fov: 60, t: T0 });
     // 6. near the bulge: bar, offset dust lanes, nuclear ring
     p.push({ name: 'bulge', pos: A(pol(430, barAng + Math.PI / 2 + 0.35, 165)), target: [0, 0, 0], fov: 52, t: T0 });
     // 7. approaching the black hole
-    p.push({ name: 'blackhole', pos: A(pol(21, barAng + 1.1, 4.2)), target: [0, 0.2, 0], fov: 46, t: T0, exposure: 0.8 });
+    p.push({ name: 'blackhole', pos: A(pol(14.5, barAng + 1.1, 5.2)), target: [0, 0.15, 0], fov: 44, t: T0, exposure: 0.11 });
     // 8. beside the sun of the system portal, the band and the bulge beyond
     const s = this.sunAt(T0), sr = s.clone().setY(0).normalize(), stg = new V3(-sr.z, 0, sr.x);
     p.push({ name: 'sun', pos: A(s.clone().addScaledVector(sr, 16).addScaledVector(stg, 9).add(new V3(0, 3.5, 0))), target: [0, 45, 0], fov: 66, t: T0 });
@@ -200,13 +201,13 @@ export default class GalaxyRealm extends Realm {
     const W = (c, s, a) => { const d = camPos ? camPos.distanceTo(c) : 2600; const w = 0.75 * d * pix; const se = Math.sqrt(s * s + w * w); return [se, a * Math.pow(s / se, 3)]; };
     let [s0, a0] = W(O, 1.1, 22 * (1 + 30 * fl) * this.nucFade);
     setGauss(v, 0, O, X, ey, Z, s0, s0, s0, [1, 0.95, 0.88], a0);
-    let [s1, a1] = W(O, 12, 0.21 * (1 + 2.5 * fl));
+    let [s1, a1] = W(O, 12, 0.21 * (1 + 2.5 * fl) * (0.25 + 0.75 * this.nucFade));
     setGauss(v, 1, O, X, ey, Z, s1, s1 * 0.8, s1, bb(5000), a1);
-    setGauss(v, 2, O, X, ey, Z, 55, 37, 55, bb(4600), 0.032 * (1 + 0.4 * fl));
-    setGauss(v, 3, O, X, ey, Z, 130, 78, 130, bb(4400), 0.0046);
-    setGauss(v, 4, O, ex, ey, ez, 105, 24, 30, bb(4500), 0.033);
-    setGauss(v, 5, ex.clone().multiplyScalar(0.78 * G.RBAR), ex, ey, ez, 30, 15, 20, bb(4700), 0.032);
-    setGauss(v, 6, ex.clone().multiplyScalar(-0.78 * G.RBAR), ex, ey, ez, 30, 15, 20, bb(4700), 0.032);
+    setGauss(v, 2, O, X, ey, Z, 55, 37, 55, bb(4600), 0.024 * (1 + 0.4 * fl));
+    setGauss(v, 3, O, X, ey, Z, 130, 78, 130, bb(4400), 0.0036);
+    setGauss(v, 4, O, ex, ey, ez, 105, 24, 30, bb(4500), 0.026);
+    setGauss(v, 5, ex.clone().multiplyScalar(0.78 * G.RBAR), ex, ey, ez, 30, 15, 20, bb(4700), 0.025);
+    setGauss(v, 6, ex.clone().multiplyScalar(-0.78 * G.RBAR), ex, ey, ez, 30, 15, 20, bb(4700), 0.025);
     setGauss(v, 7, O, X, ey, Z, 520, 286, 520, bb(4700), 1.4e-5);
   }
 
@@ -222,6 +223,11 @@ export default class GalaxyRealm extends Realm {
     if (ctx?.preset && ctx.preset.flare !== undefined) this.coreFlare = ctx.preset.flare;
     const dc = cam ? cam.position.length() : 2600;
     this.nucFade = smooth(30, 260, dc);
+    // deep in the nuclear cluster: the eye adapts to the black hole, nearby suns step aside
+    const nc = 1 - smooth(18, 90, dc);
+    this.U.uNF.value.set(0.6 + 3.4 * nc, 4 + 12 * nc);
+    this.U.uDim.value = 1 - 0.94 * nc;
+    this.U.uClear.value = 7.5 * nc; // keep the shadow and the photon ring clean
     this._gauss(t, cam?.position);
     if (this.bh) {
       this.bh.userData.U.uTime.value = t;
@@ -247,7 +253,7 @@ export default class GalaxyRealm extends Realm {
     const h = c ? Math.abs(c.y) : 1500, r = c ? Math.hypot(c.x, c.z) : 2000;
     const inDisk = (1 - smooth(25, 420, h)) * (1 - smooth(1100, 1700, r));
     const dcore = c ? c.length() : 2600;
-    let exposure = THREE.MathUtils.lerp(0.85, 0.5, inDisk) * (0.55 + 0.45 * smooth(40, 500, dcore));
+    let exposure = THREE.MathUtils.lerp(0.85, 0.5, inDisk) * (0.2 + 0.8 * smooth(15, 600, dcore));
     if (ctx?.preset?.exposure) exposure = ctx.preset.exposure;
     const fl = this.coreFlare;
     return {

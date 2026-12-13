@@ -70,31 +70,32 @@ const logSpline = (keys) => { const f = spline1(keys.map(([t, v]) => [t, Math.lo
 
 // ── the timeline ────────────────────────────────────────────────────────────
 const K = {
-  temp: logSpline([[12.1, 40000], [13.3, 24000], [15.9, 12000], [18, 7600], [21, 5200], [24, 4200], [28, 3450], [31, 3000], [33, 2900]]),
-  pgain: logSpline([[12.1, 3.5], [12.35, 2.2], [13.5, 1.7], [16, 1.35], [18, 1.1], [21, 0.62], [24, 0.42], [28, 0.36], [31, 0.33], [32.2, 0.3]]),
-  freq: ease([[12.1, 0.33], [17, 0.42], [22, 0.95]]),
+  temp: logSpline([[12.1, 40000], [13.3, 22000], [15.9, 9500], [18, 6200], [21, 4800], [24, 4000], [28, 3400], [31, 3000], [33, 2900]]),
+  pgain: logSpline([[12.1, 2.8], [12.35, 1.8], [13.5, 0.95], [16, 0.42], [18, 0.24], [21, 0.36], [24, 0.34], [28, 0.3], [31, 0.28], [32.2, 0.26]]),
+  freq: ease([[12.1, 0.33], [16, 0.62], [22, 0.95]]),
   kappa: ease([[12.1, 0.03], [14, 0.04], [16, 0.08], [19, 0.24], [21, 0.45], [30.7, 0.5], [31.0, 0.3], [31.5, 0.05], [32.2, 0.0]]),
-  ridge: ease([[12.1, 0.9], [18, 0.75], [21, 0.3], [24, 0.15]]),
-  core: logSpline([[12.1, 30], [12.35, 16], [13, 8], [14, 4], [16, 1.4], [18, 0.35], [20, 0.03], [22, 0.002]]),
+  ridge: ease([[12.1, 0.9], [14, 0.6], [16.5, 0.2], [20, 0.1]]),
+  core: logSpline([[12.1, 14], [12.35, 8], [13, 4], [14, 2.2], [16, 0.9], [18, 0.25], [20, 0.03], [22, 0.002]]),
+  depthFade: ease([[13, 0.0], [16, 0.045], [21, 0.07]]),
   farGlow: ease([[30.9, 1], [31.6, 0]]),
   plasma: ease([[32.0, 1], [32.6, 0]]),
-  cmb: ease([[31.0, 0], [31.5, 0.18], [32.2, 0.3], [33.5, 0.28], [35.5, 0.08], [38, 0.012], [44, 0.0042], [62, 0.0038]]),
+  cmb: ease([[31.0, 0], [31.5, 0.22], [32.2, 0.38], [33.5, 0.34], [35.5, 0.09], [38, 0.012], [44, 0.0042], [62, 0.0038]]),
   cmbSmooth: ease([[34, 0], [37.5, 1]]),
   cmbRed: ease([[33.5, 0], [37, 0.7], [44, 0.85]]),
   s: spline1([[35.5, 0.0], [38, 0.04], [40, 0.09], [42, 0.18], [44, 0.32], [46, 0.48], [48, 0.62], [50, 0.75], [52, 0.86], [54, 0.94], [56, 0.985], [58, 1.0], [62, 1.0]]),
   rip: ease([[36, 0], [38.5, 1], [44, 1], [47.5, 0]]),
-  ripGain: ease([[36, 0], [39, 0.55], [42, 0.95], [44, 1.25]]),
+  ripGain: ease([[36, 0], [39, 0.45], [42, 0.7], [44, 0.9]]),
   webG: ease([[42, 0], [47, 1]]),
-  part: ease([[37.5, 0], [41, 0.05], [44, 0.32], [48, 0.8], [52, 1.0]]),
+  part: ease([[37, 0], [39, 0.2], [41, 0.3], [44, 0.4], [48, 0.8], [52, 1.0]]),
   photon: ease([[20, 0], [22, 1], [33.5, 1], [36, 0]]),
   // post
-  exposure: ease([[0, 1.0], [12.0, 1.0], [12.1, 0.75], [13, 0.8], [16, 0.9], [21, 1.0], [30, 1.05], [33, 1.0], [36, 1.25], [44, 1.3], [48, 1.15], [56, 1.1], [60, 1.05], [61.5, 1.1], [62, 1.9]]),
+  exposure: ease([[0, 1.0], [12.0, 1.0], [12.1, 0.72], [13, 0.76], [16, 0.78], [21, 0.95], [30, 1.05], [33, 1.0], [36, 1.25], [44, 1.3], [48, 1.15], [56, 1.1], [60, 1.05], [61.5, 1.1], [62, 1.9]]),
   bloom: ease([[0, 0.13], [11.9, 0.15], [12.1, 0.32], [13, 0.22], [16, 0.16], [22, 0.12], [31, 0.1], [36, 0.08], [48, 0.1], [58, 0.11], [61.5, 0.15], [62, 0.3]]),
   mist: ease([[0, 0], [12.05, 0], [12.1, 0.2], [14, 0.1], [20, 0.05], [31, 0.03], [36, 0.0], [46, 0.025], [61, 0.04], [62, 0.25]]),
   streak: ease([[0, 0.1], [11.9, 0.12], [12.1, 0.35], [13, 0.12], [16, 0.05], [30, 0.04], [36, 0.03], [50.5, 0.04], [51.5, 0.08], [55, 0.05], [59.2, 0.05], [59.7, 0.14], [61, 0.07], [62, 0.18]]),
   ca: ease([[0, 0.2], [12.05, 0.2], [12.1, 0.9], [14, 0.4], [20, 0.25]]),
   vignette: ease([[0, 0.75], [12.0, 0.75], [12.15, 0.25], [18, 0.45], [31, 0.5], [36, 0.62], [50, 0.55], [62, 0.35]]),
-  sat: ease([[0, 1.0], [12.1, 0.85], [15, 1.0], [21, 1.08], [31, 1.05], [36, 1.0], [48, 1.06]]),
+  sat: ease([[0, 1.0], [12.1, 0.85], [15, 1.0], [21, 1.15], [30, 1.12], [32, 1.0], [36, 1.0], [48, 1.06]]),
 };
 
 // camera, in a frame anchored on the home node H: p = H + u·a + r·b + v·c
@@ -249,7 +250,7 @@ export default class GenesisRealm extends Realm {
         uCamWorld: U(new THREE.Matrix4()), uInvProj: U(new THREE.Matrix4()), uCamPos: U(new THREE.Vector3()), uT: U(0),
         uNoise: U(this.app.noise3D),
         uPlasma: U(0), uSig: U(0), uFreq: U(0.33), uKappa: U(0.1), uPGain: U(1), uTemp: U(6000), uRidge: U(0.5), uFar: U(20),
-        uCore: U(0), uFireR: U(1e6), uFarGlow: U(1), uE: U(new THREE.Vector3()),
+        uCore: U(0), uFireR: U(1e6), uFarGlow: U(1), uDepthFade: U(0), uE: U(new THREE.Vector3()),
         uCMB: U(null), uCMBGain: U(0), uCMBRed: U(0),
         uSnapA: U(this.snapA), uSnapB: U(this.snapB), uW0: U(new THREE.Vector4()), uW1: U(new THREE.Vector4()),
         uBias: U(0), uSAmp: U(1), uRip: U(0), uRipGain: U(0), uWebG: U(0), uWebGain: U(0.045), uVolFar: U(430), uCMBSmooth: U(0),
@@ -288,7 +289,7 @@ export default class GenesisRealm extends Realm {
     const U = (v) => ({ value: v });
     this.webMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: S.WEB_VS, fragmentShader: S.WEB_FS,
-      uniforms: { ...this.U, uPx: U(600), uGain: U(1), uRadius: U(0.75), uNearFade: U(22), uFar: U(420), uT: U(0), uBreath: U(0), uMaxPx: U(2.8) },
+      uniforms: { ...this.U, uPx: U(600), uGain: U(1), uRadius: U(0.75), uNearFade: U(22), uFar: U(420), uT: U(0), uBreath: U(0), uMaxPx: U(2.8), uRhoPow: U(0.9) },
       ...additive,
     });
     this.webPts = new THREE.Points(g, this.webMat);
@@ -585,20 +586,21 @@ export default class GenesisRealm extends Realm {
     const part = intro ? K.part(T) : 1;
     const breath = intro ? 0 : 1;
     const wm = this.webMat.uniforms;
-    wm.uPx.value = uPx; wm.uGain.value = this.webGain * part * (intro ? 1 - 0.65 * sstep(59.8, 61.6, T) : 1); wm.uT.value = T; wm.uBreath.value = breath;
+    wm.uPx.value = uPx; wm.uGain.value = this.webGain * part * (intro ? 1 - 0.85 * sstep(59.8, 61.6, T) : 1);
+    wm.uRhoPow.value = 0.9 + 5.0 * (1 - sstep(0.08, 0.5, s)); wm.uT.value = T; wm.uBreath.value = breath;
     this.webPts.visible = part > 0.001;
     const sm = this.starMat.uniforms;
     sm.uPx.value = uPx; sm.uT.value = T; sm.uSteady.value = intro ? 0 : 1; sm.uGain.value = 1.1;
     this.stars.visible = !intro || T > CUE.born - 0.1;
     const gm = this.galMat.uniforms;
-    gm.uPx.value = uPx; gm.uT.value = T; gm.uGain.value = 1.3; gm.uFormBase.value = intro ? 0 : 1000;
+    gm.uPx.value = uPx; gm.uT.value = T; gm.uGain.value = 1.3 * (intro ? 1 - 0.5 * sstep(60, 61.6, T) : 1); gm.uFormBase.value = intro ? 0 : 1000;
     this.gals.visible = !intro || T > 52.9;
 
     // the home galaxy
     const form = intro ? sstep(53.0, 56.0, T) : 1;
     near(this.H, this.hero.position);
     const hm = this.heroMat.uniforms;
-    hm.uT.value = T; hm.uForm.value = form; hm.uI.value = (intro ? sstep(44, 50, T) * (0.35 + 0.65 * form) : 1) * 1.1;
+    hm.uT.value = T; hm.uForm.value = form; hm.uI.value = (intro ? sstep(44, 50, T) * (0.35 + 0.65 * form) : 1) * 1.25;
     this.hero.visible = hm.uI.value > 0.001;
     const hd = Math.max(camPos.distanceTo(this.hero.position), 0.5);
     const hg = this.heroGlow.material.uniforms;
@@ -647,7 +649,7 @@ export default class GenesisRealm extends Realm {
     const pm = this.photonMat.uniforms;
     pm.uT.value = T; pm.uKap.value = K.kappa(T) * 0.7;
     const bb = blackbodyRGB(Math.max(K.temp(T), 3000));
-    pm.uCol.value.set(bb[0], bb[1], bb[2]).multiplyScalar(5.5 * phv);
+    pm.uCol.value.set(bb[0], bb[1], bb[2]).multiplyScalar(4.0 * phv);
 
     // the sky pass
     const u = this.skyMat.uniforms;
@@ -660,7 +662,7 @@ export default class GenesisRealm extends Realm {
       u.uTemp.value = K.temp(T); u.uPGain.value = K.pgain(T);
       const kap = Math.max(K.kappa(T), 0); u.uKappa.value = kap;
       u.uFar.value = Math.min(60, Math.max(8, 5 / Math.max(kap, 1e-3)));
-      u.uRidge.value = K.ridge(T); u.uFreq.value = K.freq(T); u.uCore.value = T < 22 ? K.core(T) : 0;
+      u.uRidge.value = K.ridge(T); u.uFreq.value = K.freq(T); u.uDepthFade.value = K.depthFade(T); u.uCore.value = T < 22 ? K.core(T) : 0;
       u.uFireR.value = dt0 < 0.25 ? 13.25 * Math.pow(dt0 / 0.18, 0.7) : 1e6;
       u.uFarGlow.value = K.farGlow(T);
       u.uE.value.copy(this.P0);

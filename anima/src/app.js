@@ -111,6 +111,7 @@ export async function startExperience(qs) {
     attach(r, id);
     const sp = r.enter(from) || {};
     flight.spawn(sp.position || new THREE.Vector3(0, 0, 10), sp.forward || new THREE.Vector3(0, 0, -1), sp.up);
+    if (vessel.resetTrails) vessel.resetTrails();
     flight.speed = r.flight.cruise * 0.6;
     rig.snap(flight, r.flight);
     const env = envFor(r, id, flight.pos);
@@ -268,6 +269,7 @@ export async function startExperience(qs) {
   let last = performance.now(), refresh = 16.7, frames = 0, acc = 0;
   const post = {};
   const ctxFor = (extra) => ({ camera, vessel: flight.state, dt: 0, ...extra });
+  const vesselState = () => ({ ...flight.state, quaternion: flight.qBase, bank: -flight.bank / 0.62, time: S.clock });
 
   function frameIntro(dt) {
     const t = introTime();
@@ -298,6 +300,7 @@ export async function startExperience(qs) {
         S.galaxyNow = g; attach(g, 'galaxy');
         const sp = g.enter('genesis') || {};
         flight.spawn(sp.position || new THREE.Vector3(0, 0, 10), sp.forward || new THREE.Vector3(0, 0, -1), sp.up);
+        if (vessel.resetTrails) vessel.resetTrails();
         flight.speed = 0;
         rig.snap(flight, g.flight);
         try { vessel.setEnvironment(envFor(g, 'galaxy', flight.pos), g.keyLight); } catch (e) { console.warn(e); }
@@ -308,7 +311,7 @@ export async function startExperience(qs) {
     // the craft idles, then begins to glide as the camera arrives
     const glide = ss(CUE.descend + 3, CUE.land, t);
     flight.update(dt, { steerX: 0, steerY: 0, roll: 0, boost: 0, slow: 1 - glide, source: 'none' }, G.flight, G);
-    vessel.update(dt, { ...flight.state, time: S.clock });
+    vessel.update(dt, vesselState());
     rig.update(dt, flight, G.flight, { dx: 0, dy: 0, active: false }, 0);
     S.chase.pos.copy(camera.position); S.chase.target.copy(rig.target); S.chase.up.copy(camera.up); S.chase.fov = camera.fov; S.chase.focus.copy(flight.pos);
     revealCamera(t, S.est, S.chase, S.cine);
@@ -336,7 +339,7 @@ export async function startExperience(qs) {
       if (flight.autopilot && flight.autopilot.update) flight.autopilot.position.copy(flight.autopilot.update());
       if (S.mode === 'warp' && S.warp.phase === 'out') { I.boost = 1; I.steerX *= 0.2; I.steerY *= 0.2; }
       flight.update(dt, I, r.flight, r);
-      vessel.update(dt, { ...flight.state, time: S.clock });
+      vessel.update(dt, vesselState());
     }
     const look = input.takeLook(), zoom = input.takeZoom();
     if (frozen) {

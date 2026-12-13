@@ -15,11 +15,14 @@ import { pixelK } from './materials.js';
 const VS = /* glsl */`
 in vec3 aTan;
 in vec4 aInfo;     // age (s), side (−1|1), distance from the head, kind (0 tip, 1 engine)
-in vec2 aEm;       // emission, width at the moment of passage
+in vec2 aEm;       // emission, glow half-width at the moment of passage
 uniform float uPxK, uScale;
 uniform vec2 uLife;
+uniform vec3 uShip;
 out float vX;
 out float vK;
+out float vA;
+out float vCf;
 out vec3 vC;
 void main() {
   vec3 P = position;
@@ -29,36 +32,54 @@ void main() {
   vec3 S = cross(aTan, V);
   float sl = length(S);
   S = sl > 1e-5 ? S / sl : normalize(cross(vec3(0.0001, 1.0, 0.0), V));
-  float kind = aInfo.w;
-  float a = clamp(aInfo.x / (kind < 0.5 ? uLife.x : uLife.y), 0.0, 1.0);
-  float w = aEm.y * uScale * (kind < 0.5 ? (0.5 + 0.5 * smoothstep(0.0, 0.1, a) + 1.7 * a) : (0.55 + 2.8 * a));
-  float wd = max(w, uPxK * dist * 1.6);
+  float tip = 1.0 - step(0.5, aInfo.w);
+  float a = clamp(aInfo.x / mix(uLife.y, uLife.x, tip), 0.0, 1.0);
+  // a ribbon diffuses as it ages: it widens, and its light spreads with it
+  float grow = tip > 0.5 ? 1.0 + 1.5 * a + 4.0 * a * a : 1.0 + 3.0 * a + 4.0 * a * a;
+  float W = aEm.y * uScale * grow;
+  float px = uPxK * dist;
+  float wd = max(W, px * 1.6);
   P += S * aInfo.y * wd;
   gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
-  float fade = kind < 0.5 ? pow(1.0 - a, 1.5) * (1.0 - smoothstep(0.8, 1.0, a)) : pow(1.0 - a, 2.2);
-  float head = smoothstep(0.0, 0.06 * uScale, aInfo.z);
-  float near = smoothstep(0.2, 1.2, dist);
-  float I = aEm.x * fade * (w / wd) * head * near;
-  vec3 c0 = kind < 0.5 ? vec3(1.0, 0.9, 0.74) : vec3(0.72, 0.84, 1.0);
-  vec3 c1 = kind < 0.5 ? vec3(1.0, 0.56, 0.3) : vec3(0.3, 0.42, 1.0);
-  vC = mix(c0, c1, smoothstep(0.0, 0.75, a)) * I;
+  float fade = tip > 0.5 ? pow(1.0 - a, 1.5) * exp(-2.2 * a) : pow(1.0 - a, 2.4);
+  float head = smoothstep(0.0, 0.05 * uScale, aInfo.z);
+  // what streams past the camera dissolves first (scaled by how far the camera sits from the ship)
+  float dShip = length(cameraPosition - uShip);
+  float near = smoothstep(0.55 * dShip, 0.97 * dShip, dist);
+  // a ribbon seen end-on (streaming straight at the lens) projects to a long hard line: let it whisper,
+  // and let the arcs carved by a turn sing
+  float axial = mix(0.3, 1.0, smoothstep(0.15, 0.55, sl));
+  float I = aEm.x * fade * pow(grow, -0.6) * (W / wd) * head * near * axial;
+  vec3 c0 = tip > 0.5 ? vec3(1.0, 0.8, 0.5) : vec3(0.62, 0.78, 1.0);
+  vec3 c1 = tip > 0.5 ? vec3(1.0, 0.46, 0.2) : vec3(0.36, 0.48, 1.0);
+  vC = mix(c0, c1, smoothstep(0.0, 0.6, a)) * I;
   vX = aInfo.y;
-  vK = kind;
+  vK = aInfo.w;
+  vA = a;
+  // the hot thread inside the glow: ~0.0025 half-width in the world, never under ~0.75 px
+  vCf = clamp(max(0.0025 * uScale * (1.0 + a) / wd, 0.75 * px / wd), 0.02, 1.0);
 }`;
 const FS = /* glsl */`
 precision highp float;
 in float vX;
 in float vK;
+in float vA;
+in float vCf;
 in vec3 vC;
 layout(location = 0) out vec4 oColor;
 void main() {
   float x2 = vX * vX;
-  float prof = vK < 0.5 ? exp(-x2 * 9.0) + 0.2 * exp(-x2 * 2.4) : exp(-x2 * 3.2);
+  float glow = exp(-x2 * 2.8) * (1.0 - x2);
+  float prof = glow;
+  if (vK < 0.5) {
+    float c = vX / vCf;
+    prof = exp(-c * c * 2.0) * (1.0 - smoothstep(0.0, 0.5, vA)) + glow * 0.22;
+  }
   oColor = vec4(vC * prof, 1.0);
 }`;
 
 export class Trails {
-  constructor({ hi = true, life = [2.4, 0.9] } = {}) {
+  constructor({ hi = true, life = [2.4, 0.7] } = {}) {
     this.sub = hi ? 3 : 2;
     this.cap = 300;
     this.keyDt = 1 / 90;
@@ -66,7 +87,7 @@ export class Trails {
     this.scale = 1;
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS,
-      uniforms: { uPxK: { value: 0.002 }, uScale: { value: 1 }, uLife: { value: new THREE.Vector2(life[0], life[1]) } },
+      uniforms: { uPxK: { value: 0.002 }, uScale: { value: 1 }, uLife: { value: new THREE.Vector2(life[0], life[1]) }, uShip: { value: new THREE.Vector3() } },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     this.object = new THREE.Group();
@@ -94,8 +115,9 @@ export class Trails {
   setScale(k) { this.scale = k; this.material.uniforms.uScale.value = k; }
   setLife(tip, engine) { this.life = [tip, engine]; this.material.uniforms.uLife.value.set(tip, engine); }
 
-  // heads: [{ p: Vector3, e: emission, w: width }] for [tipL, tipR, engine]
-  update(now, heads) {
+  // heads: [{ p: Vector3, e: emission, w: width }] for [tipL, tipR, engine]; ship: the ship's world position
+  update(now, heads, ship) {
+    if (ship) this.material.uniforms.uShip.value.copy(ship);
     for (let k = 0; k < 3; k++) {
       const e = this.em[k], h = heads[k];
       // teleport (portal) → start afresh

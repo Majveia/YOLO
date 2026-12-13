@@ -38,13 +38,13 @@ void main() {
   float tEnter = max(-b - sqrt(D), 0.0);
   vec3 x = ro + rd * tEnter, v = rd;
   float h2 = dot(cross(x, v), cross(x, v));
-  vec3 col = vec3(0.0); float Tr = 1.0; bool cap = false;
+  vec3 col = vec3(0.0); float Tr = 1.0; bool cap = false, esc = false;
   vec3 e1 = normalize(cross(uN, abs(uN.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vec3 e2 = cross(uN, e1);
-  for (int i = 0; i < 110; i++) {
+  for (int i = 0; i < 240; i++) {
     float r2 = dot(x, x), r = sqrt(r2);
     if (r < 1.0) { cap = true; break; }
-    if (r > R && dot(x, v) > 0.0) break;
+    if (r > R && dot(x, v) > 0.0) { esc = true; break; }
     float dt = clamp(0.07 * r, 0.015, 1.5);
     vec3 a = -1.5 * h2 * x / (r2 * r2 * r);
     vec3 xn = x + v * dt + 0.5 * a * dt * dt;
@@ -76,7 +76,7 @@ void main() {
     x = xn;
     if (Tr < 0.01) break;
   }
-  float alpha = cap ? 1.0 : 1.0 - Tr;
+  float alpha = (cap || !esc) ? 1.0 : 1.0 - Tr;
   // soft edge of the billboard (no lensing beyond it)
   float rr = length(vWp) / uSize;
   float fade = 1.0 - smoothstep(0.85, 1.0, rr);
@@ -92,7 +92,7 @@ export function buildBlackHole({ noise, rs = 0.35, rin = 3.0, rout = 14.0, norma
   };
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, uniforms: U,
-    transparent: true, depthWrite: false, depthTest: true,
+    transparent: true, depthWrite: false, depthTest: false, // coplanar with the depth-only shadow disk: no z-fight
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   });

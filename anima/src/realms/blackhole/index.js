@@ -7,7 +7,7 @@
 //  (y up) and turns counter-clockwise seen from +y. One gravitational radius
 //  M = GM/c² = 60 realm units, so the vessel (≈1 unit) is 1/120 of r_s:
 //    horizon r_s = 2M = 120 u · photon sphere 3M = 180 u · ISCO 6M = 360 u
-//    disk to 34M = 2040 u · spawn at 30M = 1800 u.
+//    disk to 28M = 1680 u · spawn at 31M = 1860 u.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { Realm } from '../../core/realm.js';
@@ -16,8 +16,8 @@ import { blackbodyRGB } from '../../shared/glsl.js';
 import { makeFragment } from './shader.js';
 
 export const M = 60;                 // realm units per GM/c²
-const RIN = 6, ROUT = 34;            // disk edges in M (ISCO → outer rim)
-const TPEAK = 6400;                  // K at the hottest radius (49/36 r_isco)
+const RIN = 6, ROUT = 28;            // disk edges in M (ISCO → outer rim)
+const TPEAK = 4300;                  // K at the hottest radius (49/36 r_isco)
 const SPIN = 6.6;                    // GM/c³ of disk time per second: inner edge turns in ~14 s
 const R_HARD = 3.4 * M, R_SOFT = 5.0 * M;
 
@@ -48,8 +48,8 @@ export default class BlackholeRealm extends Realm {
     this.U = {
       uM: { value: M }, uRin: { value: RIN }, uRout: { value: ROUT },
       uTpeak: { value: TPEAK }, uFpeak: { value: fpeak },
-      uDiskGain: { value: 0.9 }, uBeamPow: { value: 4.0 }, uHazeGain: { value: 0.006 },
-      uStarGain: { value: 1.0 }, uBandGain: { value: 0.03 }, uTau: { value: 0 },
+      uDiskGain: { value: 0.85 }, uBeamPow: { value: 4.0 },
+      uStarGain: { value: 1.0 }, uBandGain: { value: 0.05 }, uTau: { value: 0 },
       uGalN: { value: galN }, uGalC: { value: galC },
     };
     this.sky = new FullscreenSky({
@@ -58,7 +58,7 @@ export default class BlackholeRealm extends Realm {
     });
     this.scene.add(this.sky);
     // director hooks: multipliers for intros and transitions (1 = as designed)
-    this.fx = { disk: 1, haze: 1, sky: 1 };
+    this.fx = { disk: 1, sky: 1 };
 
     this.near = 0.05; this.far = 4e5;
     this.flight = { cruise: 40, boost: 420, accel: 1.6, camDist: 3.2, camHeight: 0.9, scale: 1 };
@@ -79,11 +79,11 @@ export default class BlackholeRealm extends Realm {
       // the photon ring and inner disk on the approaching limb, close and narrow
       { name: 'ring', pos: sph(13, 8, 12), target: [-2.9 * M, 3.6 * M, 0.6 * M], fov: 26, t: 25 },
       // far establishing view: the lensed sky, the galactic band bent into an Einstein ring
-      { name: 'establishing', pos: sph(150, 12, 20), target: [0, 0, 0], fov: 27, t: 5 },
+      { name: 'establishing', pos: sph(110, 9, 20), target: [9.04 * M, 0.6 * M, -3.29 * M], fov: 25, t: 5 },
       // beaming: the approaching side blazes, the receding side sinks into embers
       { name: 'beaming', pos: sph(17, 13, -55), target: sph(3.5, 0, -140), fov: 62, t: 75 },
       // from below the disk
-      { name: 'below', pos: sph(28, -13, 165), target: [0, 0.8 * M, 0], fov: 46, t: 33 },
+      { name: 'below', pos: sph(28, -13, 165), target: [0, 2.0 * M, 0], fov: 52, t: 33 },
       // the threshold: deep in the well, the shadow fills half the sky
       { name: 'threshold', pos: sph(9.5, 5, 30), target: sph(2, -1, 0), fov: 78, t: 12 },
     ];
@@ -114,8 +114,7 @@ export default class BlackholeRealm extends Realm {
 
   update(dt, t, ctx) {
     this.U.uTau.value = t * SPIN;
-    this.U.uDiskGain.value = 0.9 * this.fx.disk;
-    this.U.uHazeGain.value = 0.006 * this.fx.haze;
+    this.U.uDiskGain.value = 0.85 * this.fx.disk;
     this.U.uStarGain.value = this.fx.sky;
     // key light: from the approaching (Doppler-brightened) side of the inner disk, as seen from the vessel
     const P = (ctx && ctx.vessel && ctx.vessel.position) || (ctx && ctx.camera && ctx.camera.position);
@@ -131,6 +130,10 @@ export default class BlackholeRealm extends Realm {
   }
 
   post(t, ctx) {
-    return { exposure: 1.0, bloom: 0.1, bloomSpread: 0.85, streak: 0.03, streakThresh: 3.0, ca: 0.18, grain: 0.02, vignette: 0.42, contrast: 1.06, sat: 1.18 };
+    // eye adaptation: deep in the well (r < 13 M) the disk fills the sky, so expose down by up to 0.85 stop
+    const cam = ctx && ctx.camera;
+    const r = cam ? cam.position.length() / M : 30;
+    const exposure = 0.55 + 0.45 * THREE.MathUtils.smoothstep(r, 8, 13);
+    return { exposure, bloom: 0.11, bloomSpread: 0.85, streak: 0.025, streakThresh: 3.0, ca: 0.18, grain: 0.02, vignette: 0.42, contrast: 1.05, sat: 1.15 };
   }
 }

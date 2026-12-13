@@ -189,15 +189,15 @@ export class Vessel {
     this.mRose.uniforms.uPower.value = 3.0 * power * (0.96 + 0.04 * Math.sin(t * 23.0));
     this.mRose.uniforms.uRot.value = t * 0.05;
     const pu = this.mPlume.uniforms;
-    pu.uLen.value = 0.3 + 0.25 * thr + 0.2 * over + 1.0 * boost;
-    pu.uPower.value = 18 * power;
+    pu.uLen.value = 0.22 + 0.18 * thr + 0.15 * over + 0.75 * boost;
+    pu.uPower.value = 14 * power;
     pu.uHot.value = 0.6 + 1.6 * boost;
     this.plume.scale.z = pu.uLen.value;
     this.engineLight.intensity = 0.004 * power;
     this.coreLight.intensity = 0.0016 * U.uCoreI.value;
     this.mHalo.emissive.setRGB(1.0, 0.68, 0.32).multiplyScalar(0.04 + 0.05 * breath + 0.12 * boost);
     this.mGold.emissive.setRGB(1.0, 0.68, 0.32).multiplyScalar(0.01 + 0.01 * breath);
-    for (const w of this.wings) w.lamp.material.uniforms.uI.value = 22 * (0.88 + 0.12 * Math.sin(t * 1.9 + w.side)) * (1 + 0.8 * boost);
+    for (const w of this.wings) w.lamp.material.uniforms.uI.value = 16 * (0.88 + 0.12 * Math.sin(t * 1.9 + w.side)) * (1 + 0.8 * boost);
 
     // lights follow the ship
     const gp = this.group.position;
@@ -213,13 +213,13 @@ export class Vessel {
     const H = this._heads, on = smooth(0.04, 0.6, sp);
     for (let k = 0; k < 2; k++) {
       this.wings[k].tip.getWorldPosition(H[k].p);
-      H[k].e = on * (1.5 + 0.35 * over + 2.2 * boost);
-      H[k].w = 0.0042 * (1 + 0.45 * boost);
+      H[k].e = on * (1.6 + 0.4 * over + 2.4 * boost);
+      H[k].w = 0.012 * (1 + 0.5 * boost);
     }
     this.body.localToWorld(H[2].p.set(0, 0, ENGINE.zExit + 0.04));
-    H[2].e = on * (0.3 + 0.15 * over + 0.8 * boost);
-    H[2].w = 0.028 * (1 + 0.5 * boost);
-    this.trails.update(t, H);
+    H[2].e = on * (0.06 + 0.06 * over + 0.45 * boost);
+    H[2].w = 0.02 * (1 + 0.5 * boost);
+    this.trails.update(t, H, this.group.position);
   }
 
   dispose() {

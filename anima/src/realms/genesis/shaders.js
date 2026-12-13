@@ -39,7 +39,7 @@ layout(location = 0) out vec4 oColor;
 uniform vec3 uCamPos;
 uniform float uT;
 // plasma
-uniform float uPlasma, uSig, uFreq, uKappa, uPGain, uTemp, uRidge, uFar, uCore, uFireR, uFarGlow;
+uniform float uPlasma, uSig, uFreq, uKappa, uPGain, uTemp, uRidge, uFar, uCore, uFireR, uFarGlow, uDepthFade;
 uniform vec3 uE;
 // last-scattering surface
 uniform samplerCube uCMB;
@@ -55,11 +55,11 @@ ${BLACKBODY}
 
 // a statistically isotropic temperature field → warm gold / rose / cobalt
 vec3 cmbColor(float d) {
-  float x = clamp(d * 0.48, -1.3, 1.3);
-  vec3 cold = vec3(0.12, 0.26, 1.00), mid = vec3(0.80, 0.30, 0.42), warm = vec3(1.00, 0.60, 0.20), hot = vec3(1.00, 0.90, 0.72);
-  vec3 c = x < 0.0 ? mix(mid, cold, smoothstep(0.05, 0.9, -x)) : mix(mid, warm, smoothstep(0.0, 0.6, x));
-  c = mix(c, hot, smoothstep(0.75, 1.25, x));
-  return c * exp(1.1 * x);
+  float x = clamp(d * 0.45, -1.3, 1.3);
+  vec3 cold = vec3(0.28, 0.40, 0.95), mid = vec3(0.90, 0.52, 0.55), warm = vec3(1.00, 0.70, 0.36), hot = vec3(1.00, 0.93, 0.80);
+  vec3 c = x < 0.0 ? mix(mid, cold, smoothstep(0.05, 0.95, -x)) : mix(mid, warm, smoothstep(0.0, 0.65, x));
+  c = mix(c, hot, smoothstep(0.8, 1.3, x));
+  return c * exp(0.75 * x);
 }
 
 // self-similar turbulence: octave j has a fixed comoving pattern; as the scale
@@ -77,8 +77,8 @@ float pfield(vec3 w, out float ridge) {
     vec3 off = hash33(vec3(base + float(i), 7.31, 3.17)) * 8.0;
     float n = noise(wq * exp2(fi) + warp * 1.6 + off);
     s += a * n; ws += a;
-    float rg = 1.0 - abs(2.0 * n - 1.0);
-    rs += a * rg * rg * rg * rg * rg;
+    float rg = (n - 0.5) * 45.0;
+    rs += a * exp(-rg * rg);          // thin sheets on the iso-surfaces
   }
   ridge = rs / ws;
   return s / ws;
@@ -113,12 +113,13 @@ void main() {
         float ridge;
         float n = pfield(w, ridge);
         // clouds with clear gaps: sharp density boundaries, hotter cores
-        float base = mix(n, 0.36 + 0.5 * ridge, uRidge);
-        float m = smoothstep(0.47, 0.60, base);
-        float inner = smoothstep(0.56, 0.76, base);
+        float c = mix((n - 0.5) / 0.08, ridge * 6.0 - 1.5, uRidge);   // ~unit variance
+        float m = smoothstep(-0.1, 0.7, c);
+        float inner = smoothstep(0.6, 1.7, c);
         float k = uKappa * (0.06 + 2.0 * m);
         float a = 1.0 - exp(-k * ds);
         vec3 S = blackbody(uTemp * (0.84 + 0.3 * inner)) * uPGain * (0.04 + 0.7 * m + 2.4 * inner * inner);
+        S *= exp(-s * uDepthFade);
         col += tr * a * S;
         tr *= 1.0 - a;
         if (tr < 0.01) break;
@@ -133,7 +134,7 @@ void main() {
     float al = dot(we, rd);
     if (al > 0.0) {
       float b2 = max(dot(we, we) - al * al, 0.0);
-      col += blackbody(uTemp * 1.5) * uCore * (exp(-b2 * 0.6) + 0.3 * exp(-b2 * 0.06)) * (0.45 + 0.55 * tr);
+      col += blackbody(uTemp * 1.5) * uCore * (exp(-b2 * 0.8) + 0.12 * exp(-b2 * 0.08)) * (0.45 + 0.55 * tr);
     }
     col *= uPlasma;
     tr = mix(1.0, tr, uPlasma);
@@ -151,7 +152,7 @@ void main() {
       float fade = exp(-s / uVolFar) * smoothstep(4.0, 40.0, s);
       // the dark ages: tiny overdensities, contrast-normalised so their growth reads
       float dn = (rho - 1.0) / max(uSAmp, 1e-3);
-      vec3 rip = mix(vec3(0.22, 0.30, 0.85), vec3(0.85, 0.62, 0.78), smoothstep(0.5, 2.5, dn)) * pow(max(dn, 0.0), 1.6);
+      vec3 rip = mix(vec3(0.30, 0.38, 0.80), vec3(0.95, 0.66, 0.70), smoothstep(0.6, 2.4, dn)) * pow(max(dn, 0.0), 2.0);
       // the web: a soft glow around sheets, filaments and nodes
       float lr = log(max(rho, 1e-3));
       vec3 web = densColor(lr) * min(max(rho - 1.25, 0.0), 14.0) * (1.0 + 0.04 * uBreath * sin(uT * 0.7 + lr * 2.0));
@@ -212,7 +213,7 @@ vec3 zelPos(vec3 q, vec3 psi, out float edge) {
 // ── the cosmic web: Lagrangian particles, brightness from the Jacobian ─────
 export const WEB_VS = /* glsl */ `
 ${ZEL}
-uniform float uPx, uGain, uRadius, uNearFade, uFar, uT, uBreath, uMaxPx;
+uniform float uPx, uGain, uRadius, uNearFade, uFar, uT, uBreath, uMaxPx, uRhoPow;
 in vec3 aPsi;
 in vec3 aDiag;
 in vec3 aOff;
@@ -234,7 +235,7 @@ void main() {
   float lr = log(rho);
   vec3 c = mix(vec3(0.34, 0.48, 1.0), vec3(1.0, 0.92, 0.80), smoothstep(-0.3, 1.3, lr));
   c = mix(c, vec3(1.0, 0.72, 0.40), smoothstep(1.7, 3.1, lr));
-  float br = pow(rho, 0.9) * (0.85 + 0.3 * aRnd.x);
+  float br = pow(rho, uRhoPow) * (0.85 + 0.3 * aRnd.x);
   br *= 1.0 + uBreath * 0.08 * sin(uT * 0.9 + aRnd.x * 6.2831);
   vCol = c * br * uGain * energy * fade;
   gl_PointSize = px * 3.0;

@@ -161,7 +161,7 @@ void main() {
       float dn = mix(1.0, 0.15 + 2.2 * dn0 * dn0, uDustNoise);
       vec3 tau = uKappa * M.a * iD * dn * uRedden;
       vec3 Ts = exp(-tau);
-      vec3 fs = (1.0 - Ts) / max(tau, vec3(1e-4));
+      vec3 fs = mix((1.0 - Ts) / max(tau, vec3(1e-3)), 1.0 - 0.5 * tau, lessThan(tau, vec3(1e-3)));
       L += T * (E + (Bn - Bp)) * fs;
       T *= Ts; Bp = Bn; t = tn;
       if (t >= t1 - 1e-3 || max(T.r, max(T.g, T.b)) < 0.003) break;

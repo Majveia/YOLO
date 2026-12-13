@@ -46,14 +46,14 @@ void main() { oColor = vec4(sky(normalize(vDir)), 1.0); }`;
 
 // yaw rate ω(τ) = w0 + w1·τ (+ = left), pitch θ(τ) = p1·τ, speed v; τ = t − tEnd ≤ 0
 const SHIPS = {
-  hero: { v: 3.2, w0: 0.3, w1: 0, speed: 1, boost: 0 },
+  hero: { v: 3.2, w0: 0.16, w1: 0, speed: 1, boost: 0 },
   profile: { v: 3.2, w0: 0, w1: 0, speed: 1, boost: 0 },
   below: { v: 3, w0: -0.55, w1: 0, speed: 1, boost: 0 },
   chase: { v: 6, w0: 0.14, w1: 0.05, speed: 1, boost: 0 },
   top: { v: 3, w0: 0.06, w1: 0, speed: 1, boost: 0 },
   core: { v: 3, w0: 0.1, w1: 0, speed: 0.8, boost: 0 },
   boost: { v: 12, w0: 0.85, w1: 0.32, p1: 0.08, speed: 2, boost: 1, hist: 3.2 },
-  silhouette: { v: 3, w0: -0.2, w1: 0, speed: 1, boost: 0 },
+  silhouette: { v: 3, w0: 0.8, w1: 0, yaw0: -2.28, speed: 1, boost: 0 },
 };
 
 export default class VesselRealm extends Realm {
@@ -92,12 +92,12 @@ export default class VesselRealm extends Realm {
     const P = (name, pos, target, fov, extra = {}) => ({ name, pos, target, fov, t: 12, ship: SHIPS[name], ...extra });
     this.presets = [
       P('hero', [0.95, 0.85, -1.22], [0.0, -0.02, 0.06], 32),
-      P('profile', [2.05, 0.26, 0.04], [0.0, 0.02, 0.02], 30),
+      P('profile', [2.0, 0.42, 0.04], [0.0, 0.0, 0.02], 30),
       P('below', [-0.95, -0.82, -0.98], [0.02, 0.02, 0.06], 36),
       P('chase', [0, 0.9, 3.2], [0, -0.15, -4], 50),
       P('top', [0, 2.6, 0.02], [0, 0, 0], 32, { up: [0, 0, -1] }),
-      P('core', [0.16, 0.2, -0.36], [0, 0.075, -0.14], 30),
-      P('boost', [-1.35, 0.75, -1.45], [0.25, -0.12, 0.55], 46),
+      P('core', [0.38, 0.2, -0.5], [0, 0.06, -0.15], 30),
+      P('boost', [-1.05, 0.6, -1.15], [0.25, -0.1, 0.5], 48),
       P('silhouette', [-1.145, -1.426, 1.368], [0.05, 0.03, -0.02], 38),
     ];
     this.cfg = SHIPS.hero; this.tEnd = 12;
@@ -108,7 +108,7 @@ export default class VesselRealm extends Realm {
   // analytic flight that arrives at the origin, nose −Z, at tEnd
   _state(cfg, tau, time) {
     const v = cfg.v, w0 = cfg.w0 || 0, w1 = cfg.w1 || 0, p1 = cfg.p1 || 0;
-    const psiAt = (u) => w0 * u + 0.5 * w1 * u * u;
+    const psiAt = (u) => (cfg.yaw0 || 0) + w0 * u + 0.5 * w1 * u * u;
     const dir = (u, o) => { const ps = psiAt(u), th = p1 * u; return o.set(-Math.sin(ps) * Math.cos(th), Math.sin(th), -Math.cos(ps) * Math.cos(th)); };
     const n = Math.max(1, Math.ceil(Math.abs(tau) * 240)), h = tau / n, d = new THREE.Vector3();
     const st = this._st;
@@ -138,7 +138,7 @@ export default class VesselRealm extends Realm {
 
   post(t, ctx) {
     const n = ctx && ctx.preset && ctx.preset.name;
-    return { exposure: n === 'silhouette' ? 1.15 : 1.0, bloom: 0.085, bloomSpread: 0.8, streak: 0.04, streakThresh: 2.5, ca: 0.18, grain: 0.022, vignette: 0.42, contrast: 1.04, sat: 1.0 };
+    return { exposure: n === 'silhouette' ? 1.15 : 1.0, bloom: 0.085, bloomSpread: 0.8, streak: 0.03, streakThresh: 2.5, ca: 0.18, grain: 0.022, vignette: 0.42, contrast: 1.04, sat: 1.0 };
   }
 
   dispose() { this.vessel.dispose(); this.envRT.dispose(); super.dispose(); }

@@ -43,8 +43,12 @@ vec3 blackbody(float T) {
 `;
 
 export const COMMON = /* glsl */ `
+#ifndef PI
 #define PI 3.14159265359
+#endif
+#ifndef TAU
 #define TAU 6.28318530718
+#endif
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
