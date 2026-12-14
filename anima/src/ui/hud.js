@@ -84,7 +84,22 @@ export class HUD {
       m.el.style.transform = `translate3d(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px, 0)`;
       m.el.classList.toggle('edge', edge);
       m.el.classList.toggle('focus', focus);
+      m.edge = edge; m.focus = focus;
     }
+    // names never sit on top of one another: the chosen, the hovered, then whatever is nearest the gaze
+    // keeps its words; a name that would collide with one already placed waits its turn
+    const pri = (m) => (m.it === this.target ? -2e6 : m.el.classList.contains('hover') ? -1e6 : 0) + Math.hypot(m.x - cx, m.y - cy);
+    const shown = this.marks.filter((m) => !m.edge && m.el.style.opacity !== '0' && (m.focus || m.it === this.target || m.el.classList.contains('hover')));
+    shown.sort((a, b) => pri(a) - pri(b));
+    const placed = [];
+    for (const m of this.marks) m.muted = false;
+    for (const m of shown) {
+      if (!m.lw) { const l = m.el.querySelector('.lab'); m.lw = (l && l.offsetWidth) || 140; m.lh = (l && l.offsetHeight) || 34; }
+      const r = [m.x - m.lw / 2 - 8, m.y + 8, m.x + m.lw / 2 + 8, m.y + 17 + m.lh];
+      if (placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) { m.muted = true; continue; }
+      placed.push(r);
+    }
+    for (const m of this.marks) m.el.classList.toggle('muted', m.muted);
     // reticle: where the cursor steers
     if (opts.cursor && opts.cursor.inside && !opts.touch && opts.flying) {
       this.reticle.classList.add('on');
